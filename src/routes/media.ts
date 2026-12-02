@@ -73,6 +73,8 @@ app.get('/media/*', async (c) => {
 app.get('/img/*', async (c) => {
   const key = keyFromPath(c, '/img/');
   if (!key) return c.text('Bad request', 400);
+  // Not an R2 object? It may be a bundled static file (logo, favicon, placeholder) in public/img.
+  if (!(await c.env.MEDIA.head(key))) return c.env.ASSETS.fetch(c.req.raw);
   const url = new URL(c.req.url);
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) || url.hostname.endsWith('.localhost');
   const w = Math.min(Math.max(parseInt(url.searchParams.get('w') || '0', 10) || 0, 0), 2400);
