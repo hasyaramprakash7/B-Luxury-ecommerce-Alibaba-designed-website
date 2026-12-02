@@ -1,0 +1,55 @@
+/* B Luxury PWA: /apps page, install banner, instruction sheet, toasts. Tokens fall back to the DESIGN-V2 palette. */
+.pwa-hero{background:linear-gradient(160deg,var(--brand-700,#033c2f),var(--brand-900,#012d24));color:#eaf3ef;padding:48px 0 44px;border-bottom:1px solid var(--gold,#b78d44)}
+.pwa-hero h1{font-family:Georgia,'Times New Roman',serif;font-weight:400;font-size:clamp(28px,5vw,44px);margin:6px 0 10px;color:#fff}
+.pwa-eyebrow{margin:0;text-transform:uppercase;letter-spacing:.18em;font-size:12px;color:var(--gold-bright,#f1c56c)}
+.pwa-lede{max-width:60ch;margin:0;color:#c9ddd5;font-size:16px;line-height:1.55}
+.pwa-page{padding-top:32px;padding-bottom:48px}
+.pwa-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:20px}
+.pwa-card{padding:22px;display:flex;flex-direction:column;gap:14px;border-radius:14px;box-shadow:0 8px 24px rgba(10,92,76,.08);border-top:2px solid var(--gold,#b78d44)}
+.pwa-card-head{display:flex;gap:14px;align-items:center}
+.pwa-card h2{font-family:Georgia,'Times New Roman',serif;font-weight:400;font-size:22px;margin:0;color:var(--text,#0b1f1a)}
+.pwa-who{margin:2px 0 0;color:var(--muted,#5b6f68);font-size:13.5px}
+.pwa-icon{border-radius:16px;border:1px solid var(--gold,#b78d44);flex:none;background:var(--brand-900,#012d24)}
+.pwa-features{list-style:none;margin:0;padding:0;display:grid;gap:8px;font-size:14.5px}
+.pwa-features li{display:flex;gap:8px;align-items:flex-start}
+.pwa-features svg{flex:none;margin-top:3px;color:var(--brand,#0a5c4c)}
+.pwa-note{margin:0;padding:10px 12px;border-radius:10px;background:var(--gold-50,#fbf5e8);border:1px solid var(--gold,#b78d44);color:var(--gold-deep,#976f2e);font-size:13.5px}
+.pwa-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:auto}
+.pwa-actions .btn{min-height:44px}
+.pwa-actions .btn-primary{flex:1 1 100%}
+.pwa-actions .btn[hidden]{display:none}
+.pwa-qr summary,.pwa-howto summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
+.pwa-qr-box{display:flex;gap:14px;align-items:center;padding:6px 0 4px}
+.pwa-qr-box svg{border:1px solid var(--line,#e3ece8);border-radius:8px;flex:none;max-width:40vw;height:auto}
+.pwa-qr-box p{margin:0;color:var(--muted,#5b6f68);font-size:13px}
+.pwa-howto{margin-top:36px;max-width:760px}
+.pwa-howto h2{font-family:Georgia,'Times New Roman',serif;font-weight:400}
+.pwa-howto details{border-bottom:1px solid var(--line,#e3ece8)}
+.pwa-howto ol{margin:0 0 12px;padding-left:22px;line-height:1.7}
+.pwa-small{color:var(--muted,#5b6f68);font-size:13px}
+
+/* banner */
+.pwa-banner{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:9000;max-width:520px;margin:0 auto;display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:14px;background:linear-gradient(135deg,var(--brand-700,#033c2f),var(--brand-900,#012d24));color:#fff;border:1px solid var(--gold,#b78d44);box-shadow:0 10px 30px rgba(1,45,36,.4);animation:pwa-up .3s ease}
+.pwa-banner img{border-radius:10px;flex:none}
+.pwa-banner-t{flex:1;display:grid;line-height:1.3;min-width:0}
+.pwa-banner-t small{color:#c9ddd5}
+.pwa-banner .btn-primary{background:linear-gradient(135deg,#f1c56c,#b78d44);border-color:transparent;color:#012d24}
+.pwa-banner-x{background:none;border:0;color:#fff;font-size:26px;line-height:1;min-width:44px;min-height:44px;cursor:pointer}
+
+/* sheet */
+.pwa-sheet-wrap{position:fixed;inset:0;z-index:9500;display:flex;align-items:flex-end;justify-content:center}
+.pwa-sheet-bg{position:absolute;inset:0;background:rgba(1,20,15,.6)}
+.pwa-sheet{position:relative;width:100%;max-width:460px;background:var(--bg,#fff);color:var(--text,#0b1f1a);border-radius:18px 18px 0 0;padding:22px 22px calc(22px + env(safe-area-inset-bottom));border-top:2px solid var(--gold,#b78d44);animation:pwa-up .25s ease}
+.pwa-sheet h2{font-family:Georgia,'Times New Roman',serif;font-weight:400;margin:8px 0 10px}
+.pwa-sheet ol{padding-left:22px;line-height:1.7;margin:0 0 16px}
+.pwa-sheet-icon{border-radius:14px;border:1px solid var(--gold,#b78d44)}
+.pwa-sheet-ok{width:100%;min-height:46px}
+@media(min-width:600px){.pwa-sheet-wrap{align-items:center}.pwa-sheet{border-radius:18px}}
+
+/* toasts */
+.pwa-toast{display:flex;align-items:center;gap:12px;margin:8px auto 0;max-width:min(92vw,440px);padding:11px 16px;border-radius:12px;background:var(--brand-900,#012d24);color:#fff;border:1px solid var(--gold,#b78d44);box-shadow:0 8px 24px rgba(1,45,36,.35);font-size:14px;pointer-events:auto;animation:pwa-up .25s ease}
+.pwa-toast-warn{background:var(--gold-deep,#976f2e);border-color:var(--gold-bright,#f1c56c)}
+.pwa-toast-btn{margin-left:auto;background:linear-gradient(135deg,#f1c56c,#b78d44);border:0;border-radius:999px;color:#012d24;font-weight:700;padding:7px 14px;min-height:36px;cursor:pointer}
+#toasts{position:fixed;left:0;right:0;bottom:calc(76px + env(safe-area-inset-bottom));z-index:9600;display:flex;flex-direction:column;align-items:center;pointer-events:none;padding:0 12px}
+@keyframes pwa-up{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){.pwa-banner,.pwa-sheet,.pwa-toast{animation:none}}

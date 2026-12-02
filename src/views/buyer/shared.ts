@@ -1,5 +1,7 @@
 // A4: shared view helpers for buyer pages.
 import { html, raw, SafeHtml } from '../../lib/html';
+import { icon } from '../ui';
+export { icon };
 
 export const csrfField = (t: string) => html`<input type="hidden" name="_csrf" value="${t}">`;
 export const mediaUrl = (key: string | null | undefined) => (key ? '/media/' + key.split('/').map(encodeURIComponent).join('/') : '');
@@ -8,7 +10,7 @@ export const thumb = (key: string | null | undefined, alt = '') =>
 
 export function flash(msg?: string | null, kind: 'ok' | 'err' = 'ok'): SafeHtml {
   if (!msg) return raw('');
-  return html`<div class="alert ${kind === 'ok' ? 'alert-ok' : 'alert-err'}" role="status">${msg}</div>`;
+  return html`<div class="alert ${kind === 'ok' ? 'alert-ok' : 'alert-err'}" role="${kind === 'ok' ? 'status' : 'alert'}" ${kind === 'ok' ? raw('data-flash="ok"') : ''}>${icon(kind === 'ok' ? 'check' : 'shield')}<span>${msg}</span></div>`;
 }
 
 /** D1 timestamps are UTC "YYYY-MM-DD HH:MM:SS"; render as <time> so client JS can localise. */

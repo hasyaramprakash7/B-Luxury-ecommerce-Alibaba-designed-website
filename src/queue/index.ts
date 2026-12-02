@@ -62,14 +62,14 @@ async function onRfq(env: Env, rfqId: number) {
   if (r.cat) {
     const like = `%${r.cat.toLowerCase()}%`;
     const likeSlug = `%${(r.cslug ?? r.cat).toLowerCase()}%`;
-    const res = await env.DB.prepare("SELECT user_id FROM vendors WHERE status='active' AND (LOWER(COALESCE(main_categories,'')) LIKE ? OR LOWER(COALESCE(main_categories,'')) LIKE ?) LIMIT 200")
+    const res = await env.DB.prepare("SELECT user_id FROM vendors WHERE status='active' AND approval_status='approved' AND (LOWER(COALESCE(main_categories,'')) LIKE ? OR LOWER(COALESCE(main_categories,'')) LIKE ?) LIMIT 200")
       .bind(like, likeSlug).all<{ user_id: number }>();
     vendors = res.results ?? [];
   }
   if (!vendors.length) {
     const words = r.title.toLowerCase().split(/\W+/).filter((w) => w.length > 3).slice(0, 3);
     if (words.length) {
-      const res = await env.DB.prepare(`SELECT DISTINCT v.user_id FROM vendors v JOIN products p ON p.vendor_id=v.id WHERE v.status='active' AND p.status='active' AND (${words.map(() => 'LOWER(p.title) LIKE ?').join(' OR ')}) LIMIT 200`)
+      const res = await env.DB.prepare(`SELECT DISTINCT v.user_id FROM vendors v JOIN products p ON p.vendor_id=v.id WHERE v.status='active' AND v.approval_status='approved' AND p.status='active' AND (${words.map(() => 'LOWER(p.title) LIKE ?').join(' OR ')}) LIMIT 200`)
         .bind(...words.map((w) => `%${w}%`)).all<{ user_id: number }>();
       vendors = res.results ?? [];
     }

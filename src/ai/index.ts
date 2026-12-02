@@ -104,7 +104,7 @@ export async function keywordSearch(env: Env, q: string, k = 12, maxPriceCents?:
   const binds: unknown[] = [];
   for (const t of terms) binds.push(`%${t}%`, `%${t}%`);
   for (const t of terms) binds.push(`%${t}%`);
-  let sql = `${HIT_SQL} WHERE p.status='active' AND v.status='active' AND (${conds.join(' OR ')})`;
+  let sql = `${HIT_SQL} WHERE p.status='active' AND v.status='active' AND v.approval_status='approved' AND (${conds.join(' OR ')})`;
   if (maxPriceCents) { sql += ' AND p.base_price <= ?'; binds.push(maxPriceCents); }
   sql += ` ORDER BY (${rank}) DESC, p.sold_count DESC LIMIT ?`;
   binds.push(k);
@@ -127,7 +127,7 @@ export async function semanticSearch(env: Env, q: string, k = 12): Promise<{ hit
         const res = await withTimeout(env.VECTORS.query(v, { topK: k }), 6000);
         const ids = (res.matches ?? []).map((m) => parseInt(String(m.id).replace(/^p/, ''), 10)).filter(Number.isFinite);
         if (ids.length) {
-          const { results } = await env.DB.prepare(`${HIT_SQL} WHERE p.status='active' AND v.status='active' AND p.id IN (${ids.map(() => '?').join(',')})`)
+          const { results } = await env.DB.prepare(`${HIT_SQL} WHERE p.status='active' AND v.status='active' AND v.approval_status='approved' AND p.id IN (${ids.map(() => '?').join(',')})`)
             .bind(...ids).all<ProductHit>();
           const byId = new Map((results ?? []).map((r) => [r.id, r]));
           const hits = ids.map((id) => byId.get(id)).filter(Boolean) as ProductHit[];

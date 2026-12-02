@@ -98,7 +98,7 @@ app.get('/api/products/:id', async (c) => {
   const id = parseInt(c.req.param('id'), 10);
   if (!Number.isFinite(id)) return c.json({ error: 'bad id' }, 400);
   const p = await c.env.DB.prepare(`SELECT p.id, p.title, p.description, p.specs, p.moq, p.unit, p.base_price, p.old_price, p.lead_time_days, p.sold_count, p.rating, p.rating_count, p.category_id,
-      v.id AS vendor_id, v.slug, v.company_name, v.verified FROM products p JOIN vendors v ON v.id=p.vendor_id WHERE p.id=? AND p.status='active' AND v.status='active'`)
+      v.id AS vendor_id, v.slug, v.company_name, v.verified FROM products p JOIN vendors v ON v.id=p.vendor_id WHERE p.id=? AND p.status='active' AND v.status='active' AND v.approval_status='approved'`)
     .bind(id).first<Record<string, any>>();
   if (!p) return c.json({ error: 'not found' }, 404);
   const images = (await c.env.DB.prepare('SELECT r2_key FROM product_images WHERE product_id=? ORDER BY sort, id').bind(id).all<{ r2_key: string }>()).results ?? [];
@@ -178,7 +178,7 @@ function renderResult(r: Awaited<ReturnType<typeof runSearch>>) {
       <li><strong>Ship to:</strong> ${i.country ?? 'not specified'}</li>
     </ul>
     <p><small>${i.viaAI ? 'Interpreted by AI' : 'AI model unavailable - used smart keyword parsing'} &middot; search engine: ${r.engine}</small></p>
-    <p><a class="btn" href="${r.rfq_url}" style="display:inline-block;padding:8px 14px;background:#ff6a00;color:#fff;border-radius:6px;text-decoration:none">Post as RFQ</a></p>
+    <p><a class="btn" href="${r.rfq_url}" style="display:inline-block;padding:8px 14px;background:#0a5c4c;color:#fff;border-radius:6px;text-decoration:none">Post as RFQ</a></p>
     ${r.suggestions.length ? html`<p>Also try: ${r.suggestions.map((s) => html`<a href="/ai?q=${encodeURIComponent(s)}">${s}</a> &middot; `)}</p>` : ''}
     <h2>${r.hits.length} matching products</h2>
     ${r.hits.length === 0 ? html`<p>No products matched yet. Post this as an RFQ and let suppliers quote you.</p>` : ''}

@@ -4,6 +4,7 @@ import type { Context, MiddlewareHandler } from 'hono';
 import type { AppEnv } from '../types';
 import { html } from '../lib/html';
 import { verifyCsrf } from '../lib/session';
+import mainAdmin from './admin-main';
 import { slugify } from '../lib/reserved';
 import {
   adminPage, dashboardView, vendorsView, productsView, ordersView, categoriesView, auditTable, pager,
@@ -16,13 +17,22 @@ type C = Context<AppEnv>;
 
 const guard: MiddlewareHandler<AppEnv> = async (c, next) => {
   const u = c.get('user');
-  if (!u) return c.redirect('/login?next=' + encodeURIComponent(new URL(c.req.url).pathname));
+  if (!u) return c.redirect('/login?next=' + encodeURIComponent(new URL(c.req.url).pathname + new URL(c.req.url).search));
   if (u.role !== 'admin') return c.html('<h1>403 - Admins only</h1><p><a href="/">Back home</a></p>', 403);
   c.header('Cache-Control', 'no-store');
   await next();
 };
 app.use('/admin', guard);
 app.use('/admin/*', guard);
+app.route('/', mainAdmin);
+
+/** Verify badge + vendor suspension stay with the main admin only. */
+const superOnly: MiddlewareHandler<AppEnv> = async (c, next) => {
+  if (!c.get('user')?.is_super) return c.html('<h1>403 - Main admin only</h1><p><a href="/admin">Back</a></p>', 403);
+  await next();
+};
+app.use('/admin/vendors/:id/verify', superOnly);
+app.use('/admin/vendors/:id/suspend', superOnly);
 
 /** CSRF: every POST must carry the session token (field `_csrf`). Returns parsed body or null. */
 async function post(c: C): Promise<Record<string, string> | null> {
@@ -68,7 +78,7 @@ app.get('/admin', async (c) => {
   const by = (await db.prepare('SELECT status, COUNT(*) n FROM orders GROUP BY status ORDER BY n DESC').all<{ status: string; n: number }>()).results ?? [];
   const au = await recentAudit(c, 10);
   const user = c.get('user'), csrf = c.get('csrf');
-  return c.html(adminPage({ title: 'Dashboard', active: '/admin', user, csrf, flash: flash(c), body: dashboardView(s, by, au, csrf) }));
+  return c.html(adminPage({ title: 'Dashboard', active: '/admin', user, csrf, flash: flash(c), body: dashboardView(s, by, au, csrf, !!user?.is_super) }));
 });
 
 async function recentAudit(c: C, n: number, offset = 0): Promise<AuditRow[]> {
@@ -94,14 +104,14 @@ app.get('/admin/vendors', async (c) => {
   if (q) { where.push('(LOWER(v.company_name) LIKE ? OR v.slug LIKE ? OR LOWER(u.email) LIKE ?)'); const l = like(q.toLowerCase()); b.push(l, l, l); }
   if (verified === '0' || verified === '1') { where.push('v.verified=?'); b.push(Number(verified)); }
   if (status === 'active' || status === 'suspended') { where.push('v.status=?'); b.push(status); }
-  const rows = (await c.env.DB.prepare(`SELECT v.id, v.slug, v.company_name, v.country, v.verified, v.status, v.created_at, u.email,
+  const rows = (await c.env.DB.prepare(`SELECT v.id, v.slug, v.company_name, v.country, v.verified, v.status, v.approval_status, v.created_at, u.email,
       (SELECT COUNT(*) FROM products p WHERE p.vendor_id=v.id) AS products FROM vendors v JOIN users u ON u.id=v.user_id
       ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY v.id DESC LIMIT ? OFFSET ?`)
     .bind(...b, PAGE + 1, (page - 1) * PAGE).all<VendorRow>()).results ?? [];
   const qs = new URLSearchParams({ ...(q && { q }), ...(verified && { verified }), ...(status && { status }) }).toString();
   const csrf = c.get('csrf');
-  return c.html(adminPage({ title: 'Vendors', active: '/admin/vendors', user: c.get('user'), csrf, flash: flash(c),
-    body: vendorsView(rows.slice(0, PAGE), q, { verified, status }, csrf, pager('/admin/vendors' + (qs ? '?' + qs : ''), page, rows.length > PAGE)) }));
+  return c.html(adminPage({ title: 'Vendors', active: '/admin/vendors', user: c.get('user'), csrf, flash: flash(c), error: c.req.query('err'),
+    body: vendorsView(rows.slice(0, PAGE), q, { verified, status }, csrf, pager('/admin/vendors' + (qs ? '?' + qs : ''), page, rows.length > PAGE), !!c.get('user')?.is_super) }));
 });
 
 app.post('/admin/vendors/:id/verify', async (c) => {

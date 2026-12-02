@@ -3,6 +3,7 @@ import { Hono } from 'hono';
 import type { Context, Next } from 'hono';
 import type { AppEnv } from '../types';
 import { RESERVED } from '../lib/reserved';
+import { pendingStorePage, previewBannerHtml } from '../views/admin/banner';
 import { PRODUCT_CARD_SELECT, type ProductCardData } from '../views/ui';
 import {
   homePage, productsPage, profilePage, customPage, contactPage, reviewsPage, unavailablePage,
@@ -13,6 +14,8 @@ type C = Context<AppEnv>;
 const app = new Hono<AppEnv>();
 const PAGE = 24;
 const CTX = new WeakMap<Request, Ctx>();
+/** Requests where an unapproved store is shown as a preview (owner / admins only); value = approval status. */
+const PREVIEW = new WeakMap<Request, string>();
 
 /** Resolve the vendor for :slug or fall through (next) so other routes / 404 keep working. */
 async function resolve(c: C, next: Next) {
@@ -22,6 +25,17 @@ async function resolve(c: C, next: Next) {
   const v = await c.env.DB.prepare('SELECT * FROM vendors WHERE slug = ?').bind(slug).first<StoreVendor>();
   if (!v) return next();
   if (v.status !== 'active') return c.html(unavailablePage(c.get('user'), c.get('csrf')), 404);
+  const me = c.get('user');
+  const approval = (v as StoreVendor & { approval_status?: string }).approval_status ?? 'approved';
+  if (approval !== 'approved') {
+    const canPreview = !!me && (me.role === 'admin' || me.vendor?.id === v.id);
+    if (!canPreview) {
+      c.header('X-Robots-Tag', 'noindex, nofollow');
+      c.header('Cache-Control', 'no-store');
+      return c.html(pendingStorePage(me, c.get('csrf'), v.company_name), 404);
+    }
+    PREVIEW.set(c.req.raw, approval);
+  }
   const db = c.env.DB;
   const [cats, pc, cc] = await Promise.all([
     db.prepare(`SELECT c.slug, c.name, COUNT(*) n FROM products p JOIN categories c ON c.id=p.category_id WHERE p.vendor_id=? AND p.status='active' GROUP BY c.id ORDER BY n DESC, c.name LIMIT 30`).bind(v.id).all<CatCount>(),
@@ -36,21 +50,30 @@ async function resolve(c: C, next: Next) {
     try { c.executionCtx.waitUntil(p); } catch { await p; }
   }
   c.header('Cache-Control', 'private, no-cache');
-  return next();
+  await next();
+  const pv = PREVIEW.get(c.req.raw);
+  if (pv && (c.res.headers.get('content-type') || '').includes('text/html')) {
+    const text = await c.res.text();
+    const headers = new Headers(c.res.headers);
+    headers.set('X-Robots-Tag', 'noindex, nofollow');
+    headers.delete('content-length');
+    c.res = new Response(text.replace(/<body[^>]*>/, (m) => m + previewBannerHtml(pv)), { status: c.res.status, headers });
+  }
 }
 const ctx = (c: C) => CTX.get(c.req.raw)!;
 app.use('/:slug', resolve);
 app.use('/:slug/*', resolve);
 
-const SELECT = (extra = '') => `SELECT ${PRODUCT_CARD_SELECT} FROM products p JOIN vendors v ON v.id=p.vendor_id WHERE p.vendor_id=? AND p.status='active' AND v.status='active' ${extra}`;
+const APPROVED = (c: C) => (PREVIEW.has(c.req.raw) ? '1=1' : "v.approval_status='approved'");
+const SELECT = (c: C, extra = '') => `SELECT ${PRODUCT_CARD_SELECT} FROM products p JOIN vendors v ON v.id=p.vendor_id WHERE p.vendor_id=? AND p.status='active' AND v.status='active' AND ${APPROVED(c)} ${extra}`;
 const intOr = (s: unknown, d: number) => { const n = parseInt(String(s ?? ''), 10); return Number.isFinite(n) && n > 0 ? n : d; };
 
 app.get('/:slug', async (c) => {
   const x = CTX.get(c.req.raw); if (!x) return c.notFound();
   const db = c.env.DB;
   const [featured, newest] = await Promise.all([
-    db.prepare(SELECT('ORDER BY p.sold_count DESC, p.id DESC LIMIT 8')).bind(x.v.id).all<ProductCardData>(),
-    db.prepare(SELECT('ORDER BY p.id DESC LIMIT 4')).bind(x.v.id).all<ProductCardData>(),
+    db.prepare(SELECT(c, 'ORDER BY p.sold_count DESC, p.id DESC LIMIT 8')).bind(x.v.id).all<ProductCardData>(),
+    db.prepare(SELECT(c, 'ORDER BY p.id DESC LIMIT 4')).bind(x.v.id).all<ProductCardData>(),
   ]);
   return c.html(homePage(x, featured.results, newest.results));
 });
@@ -74,8 +97,8 @@ async function listProducts(c: C, categorySlug?: string) {
   }
   if (q) { extra += ` AND (p.title LIKE ? ESCAPE '\\' OR p.description LIKE ? ESCAPE '\\')`; const l = '%' + q.replace(/[\\%_]/g, (m) => '\\' + m) + '%'; binds.push(l, l); }
   const order = { popular: 'p.sold_count DESC, p.id DESC', new: 'p.id DESC', price_asc: 'p.base_price ASC', price_desc: 'p.base_price DESC' }[sort];
-  const total = (await db.prepare(`SELECT COUNT(*) n FROM products p JOIN vendors v ON v.id=p.vendor_id WHERE p.vendor_id=? AND p.status='active' AND v.status='active' ${extra}`).bind(...binds).first<{ n: number }>())?.n ?? 0;
-  const rows = (await db.prepare(SELECT(`${extra} ORDER BY ${order} LIMIT ? OFFSET ?`)).bind(...binds, PAGE, (pg - 1) * PAGE).all<ProductCardData>()).results;
+  const total = (await db.prepare(`SELECT COUNT(*) n FROM products p JOIN vendors v ON v.id=p.vendor_id WHERE p.vendor_id=? AND p.status='active' AND v.status='active' AND ${APPROVED(c)} ${extra}`).bind(...binds).first<{ n: number }>())?.n ?? 0;
+  const rows = (await db.prepare(SELECT(c, `${extra} ORDER BY ${order} LIMIT ? OFFSET ?`)).bind(...binds, PAGE, (pg - 1) * PAGE).all<ProductCardData>()).results;
   return c.html(productsPage(x, { products: rows, total, page: pg, pages: Math.ceil(total / PAGE), q, sort, category }));
 }
 app.get('/:slug/products', async (c) => { if (!CTX.get(c.req.raw)) return c.notFound(); return (await listProducts(c)) ?? c.notFound(); });
@@ -85,7 +108,7 @@ app.get('/:slug/profile', (c) => { const x = CTX.get(c.req.raw); return x ? c.ht
 app.get('/:slug/contact', (c) => { const x = CTX.get(c.req.raw); return x ? c.html(contactPage(x)) : c.notFound(); });
 app.get('/:slug/custom', async (c) => {
   const x = CTX.get(c.req.raw); if (!x) return c.notFound();
-  const rows = (await c.env.DB.prepare(SELECT('AND p.customizable=1 ORDER BY p.sold_count DESC LIMIT 8')).bind(x.v.id).all<ProductCardData>()).results;
+  const rows = (await c.env.DB.prepare(SELECT(c, 'AND p.customizable=1 ORDER BY p.sold_count DESC LIMIT 8')).bind(x.v.id).all<ProductCardData>()).results;
   return c.html(customPage(x, rows));
 });
 app.get('/:slug/reviews', async (c) => {

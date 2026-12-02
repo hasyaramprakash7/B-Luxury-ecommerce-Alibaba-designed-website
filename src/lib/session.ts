@@ -57,7 +57,7 @@ export function requireRole(role: 'buyer' | 'vendor' | 'admin', opts: { adminToo
     const user = c.get('user');
     if (!user) {
       if (wantsJson(c)) return c.json({ error: 'Authentication required' }, 401);
-      return c.redirect('/login?next=' + encodeURIComponent(new URL(c.req.url).pathname), 302);
+      return c.redirect('/login?next=' + encodeURIComponent(new URL(c.req.url).pathname + new URL(c.req.url).search), 302);
     }
     const ok = user.role === role || (adminToo && user.role === 'admin');
     if (!ok || (role === 'vendor' && user.role === 'vendor' && !user.vendor)) {
@@ -97,5 +97,20 @@ export const csrfCheck: MiddlewareHandler<AppEnv> = async (c, next) => {
       ? c.json({ error: 'Invalid CSRF token' }, 403)
       : c.html('<h1>403 — Invalid or missing CSRF token</h1><p>Please go back, reload the page and try again.</p>', 403);
   }
+  await next();
+};
+
+/** Main (super) admin only: anonymous -> /login, other users -> 403. */
+export const requireSuper: MiddlewareHandler<AppEnv> = async (c, next) => {
+  const user = c.get('user');
+  if (!user) {
+    if (wantsJson(c)) return c.json({ error: 'Authentication required' }, 401);
+    return c.redirect('/login?next=' + encodeURIComponent(new URL(c.req.url).pathname + new URL(c.req.url).search), 302);
+  }
+  if (user.role !== 'admin' || !user.is_super) {
+    if (wantsJson(c)) return c.json({ error: 'Forbidden' }, 403);
+    return c.html('<h1>403 — Main admin only</h1><p><a href="/admin">Back to admin</a></p>', 403);
+  }
+  c.header('Cache-Control', 'no-store');
   await next();
 };

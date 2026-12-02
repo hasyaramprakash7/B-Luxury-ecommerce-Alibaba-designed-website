@@ -5,6 +5,7 @@ import { html, raw, SafeHtml } from '../lib/html';
 import { RESERVED, slugify } from '../lib/reserved';
 import { hashPassword, verifyPassword } from '../lib/auth';
 import { createSession, destroySession, verifyCsrf } from '../lib/session';
+import { notifySupers } from '../lib/approval';
 import { layout } from '../views/layout';
 
 const app = new Hono<AppEnv>();
@@ -23,9 +24,10 @@ function safeNext(n: unknown): string | null {
   return n;
 }
 
-function homeFor(role: SessionUser['role'], next: string | null): string {
-  if (role === 'vendor') return '/seller';
-  if (role === 'admin') return '/admin';
+function homeFor(role: SessionUser['role'], next: string | null, isSuper = false): string {
+  if (role === 'vendor') return next && /^\/seller(\/|\?|$)/.test(next) ? next : '/seller';
+  if (role === 'admin' && next && /^\/admin(\/|\?|$)/.test(next)) return next;
+  if (role === 'admin') return isSuper ? '/admin/main' : '/admin';
   return next || '/';
 }
 
@@ -59,7 +61,7 @@ function renderLogin(c: any, o: { errors?: string[]; username?: string; next?: s
       ${field('Password', 'password', { type: 'password', required: true, autocomplete: 'current-password', max: 200 })}
       <button class="btn btn-primary" type="submit">Sign in</button>
     </form>
-    <p class="auth-alt">New to B Luxury? <a href="/signup${o.next ? '?next=' + encodeURIComponent(o.next) : ''}">Create a buyer account</a> or <a href="/signup?as=seller">sell on B Luxury</a>.</p>
+    <p class="auth-alt">New to B Luxury? <a href="/signup${o.next ? '?next=' + encodeURIComponent(o.next) : ''}">Create a buyer account</a> or <a href="/signup?as=seller">sell on B Luxury</a>. Staff? <a href="/admin/register">Request admin access</a>.</p>
   </div></main>`;
   return layout({ title: 'Sign in', body, user: c.get('user'), csrf: c.get('csrf'), chrome: 'bare' });
 }
@@ -71,7 +73,7 @@ function renderSignup(c: any, f: SignupForm, errors: string[] = [], status = 200
   const body = html`<main class="auth-wrap"><div class="auth-card">
     <a class="auth-brand" href="/">B Luxury</a>
     <h1>${seller ? 'Open your store' : 'Create your account'}</h1>
-    <p class="auth-sub">${seller ? 'Get a public storefront at your own link and start selling to buyers worldwide.' : 'Source products, request quotes and chat with suppliers.'}</p>
+    <p class="auth-sub">${seller ? 'Create your business account. Our team reviews every new business before its public storefront goes live; you can set up your profile and products while you wait.' : 'Source products, request quotes and chat with suppliers.'}</p>
     ${errorBox(errors)}
     <form method="post" action="/signup" novalidate id="signup-form">
       <input type="hidden" name="_csrf" value="${c.get('csrf')}">
@@ -145,7 +147,7 @@ app.get('/api/auth/check-slug', async (c) => {
 app.get('/login', (c) => {
   const user = c.get('user');
   const next = safeNext(c.req.query('next'));
-  if (user) return c.redirect(homeFor(user.role, next));
+  if (user) return c.redirect(homeFor(user.role, next, !!user.is_super));
   return c.html(renderLogin(c, { next }));
 });
 
@@ -163,8 +165,8 @@ app.post('/login', async (c) => {
   }
 
   const u = await c.env.DB.prepare(
-    'SELECT id, password_hash, salt, role FROM users WHERE lower(email) = ?1 OR lower(username) = ?1',
-  ).bind(ident).first<{ id: number; password_hash: string; salt: string; role: SessionUser['role'] }>();
+    "SELECT id, password_hash, salt, role, is_super, COALESCE(status,'active') AS status FROM users WHERE lower(email) = ?1 OR lower(username) = ?1",
+  ).bind(ident).first<{ id: number; password_hash: string; salt: string; role: SessionUser['role']; is_super: number; status: string }>();
   // Always run a derivation so unknown users cost the same as known ones.
   const ok = u ? await verifyPassword(password, u.password_hash, u.salt) : (await verifyPassword(password, 'x', 'AAAAAAAAAAAAAAAAAAAAAA=='), false);
   if (!u || !ok) {
@@ -172,14 +174,22 @@ app.post('/login', async (c) => {
     return c.html(renderLogin(c, { errors: ['Incorrect email/username or password.'], username: ident, next }), 401);
   }
   await c.env.KV.delete(rlKey);
+  if (u.status !== 'active') {
+    const msg = u.status === 'pending'
+      ? (u.role === 'admin' ? 'Your admin account is awaiting approval by the main admin. You will be able to sign in once it is approved.' : 'Your account is awaiting approval.')
+      : u.status === 'rejected' ? 'This account request was not approved. Contact the main admin if you think this is a mistake.'
+      : 'This account has been suspended. Please contact B Luxury support.';
+    return c.html(renderLogin(c, { errors: [msg], username: ident, next }), 403);
+  }
   await createSession(c, u.id);
-  return c.redirect(homeFor(u.role, next), 303);
+  try { await c.env.DB.prepare("UPDATE users SET last_login_at = datetime('now') WHERE id = ?").bind(u.id).run(); } catch { /* ignore */ }
+  return c.redirect(homeFor(u.role, next, u.is_super === 1), 303);
 });
 
 // ───────────────────────── signup ─────────────────────────
 app.get('/signup', (c) => {
   const user = c.get('user');
-  if (user) return c.redirect(homeFor(user.role, null));
+  if (user) return c.redirect(homeFor(user.role, null, !!user.is_super));
   const as = c.req.query('as') === 'seller' ? 'seller' : 'buyer';
   return renderSignup(c, { as, company: '', email: '', username: '', country: '', full_name: '', next: safeNext(c.req.query('next')) });
 });
@@ -224,8 +234,8 @@ app.post('/signup', async (c) => {
   let userId: number;
   try {
     const res = await c.env.DB.prepare(
-      'INSERT INTO users (email, username, password_hash, salt, role, full_name, country) VALUES (?,?,?,?,?,?,?)',
-    ).bind(form.email, form.username, hash, salt, role, as === 'seller' ? form.company : (form.full_name || null), form.country || null).run();
+      'INSERT INTO users (email, username, password_hash, salt, role, full_name, country, signup_ip) VALUES (?,?,?,?,?,?,?,?)',
+    ).bind(form.email, form.username, hash, salt, role, as === 'seller' ? form.company : (form.full_name || null), form.country || null, ip(c)).run();
     userId = res.meta.last_row_id as number;
   } catch {
     return renderSignup(c, form, ['Email or username is already registered.'], 400);
@@ -233,24 +243,98 @@ app.post('/signup', async (c) => {
 
   if (as === 'seller') {
     let created = false;
+    let vendorId = 0;
     for (let attempt = 0; attempt < 5 && !created; attempt++) {
       const { slug } = await uniqueSlug(c.env.DB, form.company);
       try {
-        await c.env.DB.prepare('INSERT INTO vendors (user_id, slug, company_name, country) VALUES (?,?,?,?)')
+        await c.env.DB.prepare("INSERT INTO vendors (user_id, slug, company_name, country, approval_status, theme_color) VALUES (?,?,?,?,'pending','#0a5c4c')")
           .bind(userId, slug, form.company, form.country || null).run();
         created = true;
+        vendorId = (await c.env.DB.prepare('SELECT id FROM vendors WHERE user_id = ?').bind(userId).first<{ id: number }>())?.id ?? 0;
       } catch { /* slug race: retry */ }
     }
     if (!created) {
       await c.env.DB.prepare('DELETE FROM users WHERE id = ?').bind(userId).run();
       return renderSignup(c, form, ['Could not create your store. Please try again.'], 500);
     }
+    await notifySupers(c.env.DB, 'business.pending', `New business awaiting approval: ${form.company}`, `/admin/main/businesses/${vendorId}`);
   }
 
   await c.env.KV.put(rl, String(made + 1), { expirationTtl: 3600 });
   try { await c.env.EVENTS.send({ type: 'user.signup', userId }); } catch { /* queue optional locally */ }
   await createSession(c, userId);
+  try { await c.env.DB.prepare("UPDATE users SET last_login_at = datetime('now') WHERE id = ?").bind(userId).run(); } catch { /* ignore */ }
   return c.redirect(role === 'vendor' ? '/seller?welcome=1' : (form.next || '/'), 303);
+});
+
+// ───────────────────────── staff admin self-registration ─────────────────────────
+interface AdminReg { email: string; username: string }
+function renderAdminRegister(c: any, f: AdminReg, errors: string[] = [], status = 200) {
+  const body = html`<main class="auth-wrap"><div class="auth-card">
+    <a class="auth-brand" href="/">B Luxury</a>
+    <h1>Request admin access</h1>
+    <p class="auth-sub">Staff accounts must be approved by the main admin before you can sign in.</p>
+    ${errorBox(errors)}
+    <form method="post" action="/admin/register" novalidate>
+      <input type="hidden" name="_csrf" value="${c.get('csrf')}">
+      ${field('Email', 'email', { type: 'email', value: f.email, required: true, autocomplete: 'email', max: 120 })}
+      ${field('Username', 'username', { value: f.username, required: true, min: 3, max: 30, autocomplete: 'username', hint: 'Letters, numbers, dot, dash and underscore (3-30 characters).' })}
+      ${field('Password', 'password', { type: 'password', required: true, min: 10, max: 200, autocomplete: 'new-password', hint: 'At least 10 characters.' })}
+      ${field('Confirm password', 'password2', { type: 'password', required: true, min: 10, max: 200, autocomplete: 'new-password' })}
+      <button class="btn btn-primary" type="submit">Request access</button>
+    </form>
+    <p class="auth-alt">Already approved? <a href="/login">Sign in</a>.</p>
+  </div></main>`;
+  return c.html(layout({ title: 'Request admin access', body, user: c.get('user'), csrf: c.get('csrf'), chrome: 'bare', head: raw('<meta name="robots" content="noindex">') }), status);
+}
+
+app.get('/admin/register', (c) => renderAdminRegister(c, { email: '', username: '' }));
+
+app.post('/admin/register', async (c) => {
+  const f = await c.req.parseBody();
+  const form: AdminReg = {
+    email: String(f.email ?? '').trim().toLowerCase().slice(0, 120),
+    username: String(f.username ?? '').trim().toLowerCase().slice(0, 30),
+  };
+  const password = String(f.password ?? '');
+  const errors: string[] = [];
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(form.email)) errors.push('Enter a valid email address.');
+  if (!/^[a-z0-9._-]{3,30}$/.test(form.username)) errors.push('Username must be 3-30 characters: letters, numbers, dot, dash or underscore.');
+  if (password.length < 10) errors.push('Password must be at least 10 characters.');
+  if (password.length > 200) errors.push('Password is too long.');
+  if (password !== String(f.password2 ?? '')) errors.push('The two passwords do not match.');
+  const rl = `rl:adminreg:${ip(c)}`;
+  const made = parseInt((await c.env.KV.get(rl)) || '0', 10);
+  if (made >= 5) errors.push('Too many requests from this address. Please try again later.');
+  if (!errors.length) {
+    const dup = await c.env.DB.prepare('SELECT email, username FROM users WHERE lower(email) = ? OR lower(username) = ?').bind(form.email, form.username).all<{ email: string; username: string }>();
+    for (const r of dup.results) {
+      if (r.email.toLowerCase() === form.email) errors.push('An account with this email already exists.');
+      if (r.username.toLowerCase() === form.username) errors.push('This username is taken.');
+    }
+  }
+  if (errors.length) return renderAdminRegister(c, form, [...new Set(errors)], 400);
+
+  const { hash, salt } = await hashPassword(password);
+  let id = 0;
+  try {
+    const res = await c.env.DB.prepare(
+      "INSERT INTO users (email, username, password_hash, salt, role, status, signup_ip) VALUES (?,?,?,?,'admin','pending',?)",
+    ).bind(form.email, form.username, hash, salt, ip(c)).run();
+    id = res.meta.last_row_id as number;
+  } catch {
+    return renderAdminRegister(c, form, ['Email or username is already registered.'], 400);
+  }
+  await c.env.KV.put(rl, String(made + 1), { expirationTtl: 3600 });
+  await notifySupers(c.env.DB, 'admin.pending', `New admin awaiting approval: ${form.username} (${form.email})`, '/admin/main/admins?status=pending');
+  void id;
+  const body = html`<main class="auth-wrap"><div class="auth-card">
+    <a class="auth-brand" href="/">B Luxury</a>
+    <h1>Awaiting main admin approval</h1>
+    <div class="alert alert-ok" role="status"><p>Thanks, <strong>${form.username}</strong>. Your request was sent to the main admin. You cannot sign in until it is approved.</p></div>
+    <p class="auth-alt"><a href="/login">Back to sign in</a></p>
+  </div></main>`;
+  return c.html(layout({ title: 'Awaiting approval', body, user: c.get('user'), csrf: c.get('csrf'), chrome: 'bare', head: raw('<meta name="robots" content="noindex">') }));
 });
 
 // ───────────────────────── logout ─────────────────────────

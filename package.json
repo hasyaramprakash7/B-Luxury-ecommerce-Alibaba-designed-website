@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "wrangler dev --local --persist-to .wrangler/state",
     "typecheck": "tsc --noEmit",
+    "icons": "node scripts/make-icons.mjs",
     "db:migrate:local": "wrangler d1 migrations apply bluxury-db --local --persist-to .wrangler/state",
     "db:seed:local": "node scripts/seed.mjs",
     "deploy": "wrangler deploy",
@@ -17,6 +18,7 @@
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261201.1",
+    "sharp": "^0.35.6",
     "typescript": "^7.0.2",
     "wrangler": "^4.170.0"
   },

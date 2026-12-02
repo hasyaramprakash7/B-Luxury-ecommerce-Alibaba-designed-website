@@ -161,7 +161,24 @@ await step('logout then login redirects to /seller', async () => {
   assert(r.status === 200 && /\/seller/.test(r.url), `landed on ${r.url} (${r.status})`);
 });
 
+await step('new business is hidden until the main admin approves it', async () => {
+  const hidden = await req(anon, '/' + slug);
+  assert(hidden.status === 404, `pending store should be hidden, got ${hidden.status}`);
+  const u = process.env.SMOKE_ADMIN_USER, pw = process.env.SMOKE_ADMIN_PASS;
+  if (!u || !pw) { console.log('        (set SMOKE_ADMIN_USER / SMOKE_ADMIN_PASS to test approval; skipping)'); return; }
+  const admin = new Jar();
+  const g = await req(admin, '/login');
+  await req(admin, '/login', { method: 'POST', form: { _csrf: csrfOf(g.text), username: u, password: pw } });
+  const list = await req(admin, '/admin/main/businesses?status=pending&q=' + encodeURIComponent(slug));
+  const id = (list.text.match(/\/admin\/main\/businesses\/(\d+)/) || [])[1];
+  assert(id, 'pending business not listed for the main admin');
+  const detail = await req(admin, `/admin/main/businesses/${id}`);
+  const ok = await req(admin, `/admin/main/businesses/${id}/approve`, { method: 'POST', form: { _csrf: csrfOf(detail.text) } });
+  assert(ok.status === 200, `approve status ${ok.status}`);
+});
+
 await step('public store /:slug shows only that vendor', async () => {
+  if (!process.env.SMOKE_ADMIN_USER) return;
   const r = await req(anon, '/' + slug);
   assert(r.status === 200, `status ${r.status}`);
   assert(r.text.includes(company), 'company name missing on store page');

@@ -1,6 +1,7 @@
 // A4: order list + detail views.
 import { html, raw, SafeHtml } from '../../lib/html';
 import { usd } from '../../types';
+import { icon } from '../ui';
 import { csrfField, thumb, variantText, statusBadge, STATUS_LABEL, when, SHIPPING, flash } from './shared';
 import { addressLine } from './cart';
 
@@ -19,7 +20,7 @@ export function ordersPage(rows: any[], tab: string, counts: Record<string, numb
       <div class="b-order-items">${(o.items as any[]).slice(0, 4).map((i) => thumb(i.image_key, i.title))}${o.items.length > 4 ? html`<span class="muted">+${o.items.length - 4}</span>` : ''}
         <span class="muted small">${o.items.map((i: any) => i.title).join(', ').slice(0, 120)}</span></div>
       <footer class="between"><b>${usd(o.total)}</b><a class="btn btn-outline btn-sm" href="/orders/${o.id}">View details</a></footer>
-    </article>`) : html`<div class="empty card card-pad"><p>No orders here yet.</p><a class="btn btn-primary" href="/">Start shopping</a></div>`}
+    </article>`) : html`<div class="b-empty card">${icon('orders')}<h2>No orders here yet</h2><p class="muted">When you place an order it shows up here with live tracking.</p><a class="btn btn-primary" href="/">Start shopping</a></div>`}
   </div>`;
 }
 
@@ -33,7 +34,7 @@ export function orderPage(o: any, items: any[], events: any[], reviewed: Set<num
   const alreadyRequested = events.some((e) => e.status === 'refund_requested');
   const canRefund = o.payment_status === 'escrow' && ['paid', 'processing', 'shipped', 'delivered'].includes(o.status) && !alreadyRequested;
   return html`<div class="container b-page">
-    <p class="small"><a href="/orders">&larr; All orders</a></p>
+    <p class="small"><a class="b-back" href="/orders">${icon('chev')}<span>All orders</span></a></p>
     <h1>Order #${o.id} ${statusBadge(o.status)}</h1>${flash(msg)}${flash(err, 'err')}
     <p>Supplier: <a href="/${o.vendor_slug}">${o.company_name}</a> - <a href="/messages/start?vendor=${o.vendor_id}">Message supplier</a></p>
     ${['cancelled', 'refunded'].includes(o.status) ? '' : html`<ol class="b-steps" aria-label="Order progress">${FLOW.map((s, i) =>
@@ -59,7 +60,7 @@ export function orderPage(o: any, items: any[], events: any[], reviewed: Set<num
         <section class="card card-pad"><h2>Payment</h2>
           <dl class="b-dl"><dt>Subtotal</dt><dd>${usd(o.subtotal)}</dd><dt>Shipping</dt><dd>${usd(o.shipping)}</dd><dt class="b-total">Total</dt><dd class="b-total">${usd(o.total)}</dd></dl>
           <p class="small">Payment status: <b>${o.payment_status === 'escrow' ? 'Held in Trade Assurance escrow' : o.payment_status === 'released' ? 'Released to supplier' : o.payment_status === 'refunded' ? 'Refunded' : 'Unpaid'}</b></p>
-          ${canConfirm ? html`<form method="post" action="/orders/${o.id}/confirm" data-confirm="Confirm you received the goods? This releases the escrow payment to the supplier.">${csrfField(csrf)}<button class="btn btn-primary btn-block">Confirm receipt &amp; release payment</button></form>` : ''}
+          ${canConfirm ? html`<form method="post" action="/orders/${o.id}/confirm" data-confirm="Confirm you received the goods? This releases the escrow payment to the supplier.">${csrfField(csrf)}<button class="btn btn-primary btn-block">${icon('badge-check')}<span>Confirm receipt &amp; release payment</span></button></form>` : ''}
           ${canRefund ? html`<details class="b-refund"><summary class="btn btn-outline btn-block">Request refund</summary>
             <form method="post" action="/orders/${o.id}/refund">${csrfField(csrf)}
               <label class="form-row"><span class="label">Reason</span><textarea class="input" name="reason" rows="3" maxlength="1000" required></textarea></label>

@@ -1,5 +1,6 @@
 import { html, raw, SafeHtml, type VendorRow, mediaUrl, money, cents, statusBadge, csrfInput, pager, imageUploader, parseJson, isHex } from './ui';
 import { storeLinkCard } from './dashboard';
+import { icon } from '../ui';
 import { catOptions, type Cat } from './products';
 
 /* ---------------- orders ---------------- */
@@ -37,7 +38,7 @@ export function ordersBody(o: { rows: OrderRow[]; status: string; page: number; 
         <button class="sc-btn sc-btn-primary">${nx.label}</button></form>` : r.status === 'pending' ? html`<p class="sc-muted">Waiting for the buyer's payment.</p>` : ''}
       <details class="order-tl"><summary>Timeline</summary><ol>${r.events.map((e) => html`<li><b>${e.status}</b> <span class="sc-muted">${e.created_at}</span>${e.note ? html` — ${e.note}` : ''}</li>`)}</ol></details>
     </article>`;
-  }) : html`<div class="sc-empty"><h3>No orders ${o.status ? 'with this status' : 'yet'}</h3><p>Orders from buyers will appear here.</p></div>`}
+  }) : html`<div class="sc-empty">${icon('truck')}<h3>No orders ${o.status ? 'with this status' : 'yet'}</h3><p>Orders from buyers will appear here. Share your store link to get your first one.</p><a class="sc-btn sc-btn-primary" href="/seller">Get my store link</a></div>`}
   ${pager('/seller/orders', o.page, o.pages, { status: o.status })}`;
 }
 
@@ -63,7 +64,7 @@ export function rfqBody(o: { rows: RfqRow[]; all: boolean; csrf: string }): Safe
         <label class="fld"><span>Message</span><textarea name="message" rows="3" maxlength="2000" placeholder="Materials, packaging, shipping terms, samples…">${r.quote?.message ?? ''}</textarea></label>
         <button class="sc-btn sc-btn-primary">${r.quote ? 'Update quote' : 'Submit quote'}</button>
       </form></details>
-  </article>`) : html`<div class="sc-empty"><h3>No open RFQs</h3><p>${o.all ? 'Nothing is open right now.' : 'Nothing matches your categories right now.'}</p></div>`}`;
+  </article>`) : html`<div class="sc-empty">${icon('doc')}<h3>No open RFQs</h3><p>${o.all ? 'Nothing is open right now.' : 'Nothing matches your categories right now.'}</p></div>`}`;
 }
 
 /* ---------------- inquiries ---------------- */
@@ -71,7 +72,7 @@ export function inquiriesBody(rows: { id: number; buyer: string; subject: string
   return html`
   <header class="sc-head"><h1>Inquiries &amp; messages</h1></header>
   ${rows.length ? html`<div class="sc-card nopad"><ul class="inq">${rows.map((r) => html`<li><a href="/messages/${r.id}"><div class="inq-av">${(r.buyer || '?').slice(0, 1).toUpperCase()}</div><div class="inq-b"><b>${r.buyer}</b><span class="sc-muted"> · ${r.product ?? r.subject ?? 'General inquiry'}</span><p>${r.snippet ?? ''}</p></div><time class="sc-muted">${r.last_message_at}</time></a></li>`)}</ul></div>`
-    : html`<div class="sc-empty"><h3>No inquiries yet</h3><p>When buyers click “Chat now” or “Send inquiry” on your products or store, the conversation appears here.</p></div>`}`;
+    : html`<div class="sc-empty">${icon('inbox')}<h3>No inquiries yet</h3><p>When buyers click “Chat now” or “Send inquiry” on your products or store, the conversation appears here.</p></div>`}`;
 }
 
 /* ---------------- store settings ---------------- */
@@ -80,7 +81,7 @@ export const storeFormFrom = (v: VendorRow): StoreForm => ({
   company_name: v.company_name, tagline: v.tagline ?? '', description: v.description ?? '', country: v.country ?? '', city: v.city ?? '',
   year_established: v.year_established ? String(v.year_established) : '', employees: v.employees ?? '', main_categories: v.main_categories ?? '',
   business_type: v.business_type ?? 'Manufacturer', certifications: parseJson<string[]>(v.certifications, []).join(', '),
-  theme_color: isHex(v.theme_color) ? v.theme_color! : '#ff6a00', revenue_range: v.revenue_range ?? '', logo_key: v.logo_key ?? '', banner_key: v.banner_key ?? '',
+  theme_color: isHex(v.theme_color) && v.theme_color.toLowerCase() !== '#ff6a00' ? v.theme_color! : '#0a5c4c', revenue_range: v.revenue_range ?? '', logo_key: v.logo_key ?? '', banner_key: v.banner_key ?? '',
 });
 
 function profileFields(f: StoreForm): SafeHtml {
@@ -104,7 +105,7 @@ function profileFields(f: StoreForm): SafeHtml {
 export function storeBody(o: { f: StoreForm; vendor: VendorRow; csrf: string; origin: string; error?: string }): SafeHtml {
   const f = o.f;
   return html`
-  <header class="sc-head"><h1>My store</h1><a class="sc-btn" href="/${o.vendor.slug}" target="_blank" rel="noopener">Preview store ↗</a></header>
+  <header class="sc-head"><h1>My store</h1><a class="sc-btn" href="/${o.vendor.slug}" target="_blank" rel="noopener">${icon('store')}<span>Preview store</span></a></header>
   ${o.error ? html`<div class="sc-alert sc-err" role="alert">${o.error}</div>` : ''}
   ${storeLinkCard(o.vendor, o.origin)}
   <form method="post" action="/seller/store" class="sc-form" data-store-form>
@@ -129,7 +130,7 @@ export function onboardingBody(o: { step: number; vendor: VendorRow; f: StoreFor
   const steps = ['Company profile', 'Logo & banner', 'First product'];
   return html`
   <header class="sc-head"><h1>Set up your store</h1><a class="sc-btn" href="/seller">Skip for now</a></header>
-  <ol class="wiz" aria-label="Progress">${steps.map((s, i) => html`<li class="${i + 1 === o.step ? 'is-cur' : i + 1 < o.step ? 'is-done' : ''}"><span>${i + 1 < o.step ? '✓' : i + 1}</span>${s}</li>`)}</ol>
+  <ol class="wiz" aria-label="Progress">${steps.map((s, i) => html`<li class="${i + 1 === o.step ? 'is-cur' : i + 1 < o.step ? 'is-done' : ''}"><span>${i + 1 < o.step ? icon('check') : i + 1}</span>${s}</li>`)}</ol>
   ${o.error ? html`<div class="sc-alert sc-err" role="alert">${o.error}</div>` : ''}
   ${o.step === 1 ? html`<form method="post" action="/seller/onboarding/1" class="sc-form sc-card">${csrfInput(o.csrf)}<h2>Tell buyers about your company</h2>${profileFields(o.f)}
       <label class="fld"><span>Certifications</span><input name="certifications" maxlength="300" value="${o.f.certifications}" placeholder="ISO 9001, CE…"></label>
@@ -137,7 +138,7 @@ export function onboardingBody(o: { step: number; vendor: VendorRow; f: StoreFor
   ${o.step === 2 ? html`<form method="post" action="/seller/onboarding/2" class="sc-form sc-card">${csrfInput(o.csrf)}<h2>Make your store recognisable</h2>
       <div class="grid2"><div><h3>Logo</h3>${imageUploader('logo_key', o.f.logo_key ? [o.f.logo_key] : [], { multi: false, label: 'Upload logo', csrf: o.csrf })}</div>
       <div><h3>Banner</h3>${imageUploader('banner_key', o.f.banner_key ? [o.f.banner_key] : [], { multi: false, label: 'Upload banner', csrf: o.csrf })}</div></div>
-      <div class="sc-savebar"><a class="sc-btn sc-btn-lg" href="/seller/onboarding?step=1">‹ Back</a><button class="sc-btn sc-btn-primary sc-btn-lg">Save &amp; continue</button></div></form>` : ''}
+      <div class="sc-savebar"><a class="sc-btn sc-btn-lg" href="/seller/onboarding?step=1">Back</a><button class="sc-btn sc-btn-primary sc-btn-lg">Save &amp; continue</button></div></form>` : ''}
   ${o.step === 3 ? html`<form method="post" action="/seller/onboarding/3" class="sc-form sc-card" data-product-form>${csrfInput(o.csrf)}<h2>Add your first product</h2>
       <label class="fld"><span>Product title *</span><input name="title" required maxlength="140"></label>
       <div class="grid3">
@@ -148,7 +149,7 @@ export function onboardingBody(o: { step: number; vendor: VendorRow; f: StoreFor
       <input type="hidden" name="tier_min" value="1"><input type="hidden" name="tier_max" value="">
       <label class="fld"><span>Description</span><textarea name="description" rows="4"></textarea></label>
       ${imageUploader('image', [], { multi: true, label: 'Add product photos', csrf: o.csrf })}
-      <div class="sc-savebar"><a class="sc-btn sc-btn-lg" href="/seller/onboarding?step=2">‹ Back</a><button class="sc-btn sc-btn-primary sc-btn-lg">Publish &amp; finish</button></div></form>` : ''}`;
+      <div class="sc-savebar"><a class="sc-btn sc-btn-lg" href="/seller/onboarding?step=2">Back</a><button class="sc-btn sc-btn-primary sc-btn-lg">Publish &amp; finish</button></div></form>` : ''}`;
 }
 
 /* ---------------- analytics ---------------- */

@@ -2,6 +2,7 @@
 import { html, raw, SafeHtml } from '../../lib/html';
 import { usd } from '../../types';
 import type { CartGroup, PricedItem } from '../../do/pricing';
+import { icon } from '../ui';
 import { csrfField, thumb, variantText, SHIPPING, shippingCost, COUNTRIES } from './shared';
 
 function tierList(it: PricedItem): SafeHtml {
@@ -27,23 +28,23 @@ function itemRow(it: PricedItem, csrf: string): SafeHtml {
     <form method="post" action="/cart/update" class="b-qty-form">
       ${csrfField(csrf)}<input type="hidden" name="key" value="${it.key}">
       <div class="b-qty" data-moq="${it.moq}" data-max="${Math.max(it.stock, it.moq)}">
-        <button name="delta" value="-1" class="b-qty-btn" aria-label="Decrease quantity">-</button>
+        <button name="delta" value="-1" class="b-qty-btn" aria-label="Decrease quantity" type="button">${icon('minus')}</button>
         <input class="b-qty-input" type="number" name="qty" value="${it.qty}" min="0" step="1" inputmode="numeric" aria-label="Quantity">
-        <button name="delta" value="1" class="b-qty-btn" aria-label="Increase quantity">+</button>
+        <button name="delta" value="1" class="b-qty-btn" aria-label="Increase quantity" type="button">${icon('plus')}</button>
       </div>
       <button class="btn btn-sm btn-ghost b-qty-apply" type="submit">Update</button>
     </form>
     <div class="b-line-price"><div class="muted small">Unit price</div><b class="js-unit">${usd(it.unit_price)}</b></div>
     <div class="b-line-total"><div class="muted small">Total</div><b class="js-line">${usd(it.line_total)}</b></div>
     <form method="post" action="/cart/remove" class="b-line-rm">${csrfField(csrf)}<input type="hidden" name="key" value="${it.key}">
-      <button class="btn btn-sm btn-ghost" aria-label="Remove ${it.title}">Remove</button></form>
+      <button class="btn btn-sm btn-ghost b-rm" aria-label="Remove ${it.title}">${icon('trash')}<span>Remove</span></button></form>
   </div>`;
 }
 
 export function cartPage(groups: CartGroup[], csrf: string): SafeHtml {
   if (!groups.length) {
     return html`<div class="container b-page"><h1>Shopping cart</h1>
-      <div class="empty card card-pad"><p>Your cart is empty.</p><a class="btn btn-primary" href="/">Browse products</a> <a class="btn btn-outline" href="/rfq/new">Request a quotation</a></div></div>`;
+      <div class="b-empty card">${icon('cart')}<h2>Your cart is empty</h2><p class="muted">Add products from verified suppliers, or ask for quotes on a custom order.</p><div class="row b-center"><a class="btn btn-primary" href="/">Browse products</a><a class="btn btn-outline" href="/rfq/new">Request a quotation</a></div></div></div>`;
   }
   return html`<div class="container b-page"><h1>Shopping cart</h1>
     <p class="muted">Orders are placed per supplier. Prices recalculate automatically with quantity tiers.</p>
@@ -52,13 +53,13 @@ export function cartPage(groups: CartGroup[], csrf: string): SafeHtml {
         <div><a href="/${g.vendor.slug}" class="b-supplier">${g.vendor.company_name}</a>
           ${g.vendor.verified ? html`<span class="badge badge-ok">Verified</span>` : ''}
           ${g.vendor.trade_assurance ? html`<span class="badge badge-brand">Trade Assurance</span>` : ''}</div>
-        <form method="post" action="/cart/clear">${csrfField(csrf)}<input type="hidden" name="vendor_id" value="${g.vendor.id}"><button class="btn btn-sm btn-ghost">Clear supplier</button></form>
+        <form method="post" action="/cart/clear">${csrfField(csrf)}<input type="hidden" name="vendor_id" value="${g.vendor.id}"><button class="btn btn-sm btn-ghost">${icon('trash')}<span>Clear supplier</span></button></form>
       </header>
       ${g.items.map((it) => itemRow(it, csrf))}
       <footer class="b-group-foot">
         <div>Subtotal (<span class="js-units">${g.units}</span> units): <b class="b-sub js-sub">${usd(g.subtotal)}</b>
           <div class="muted small">Shipping calculated at checkout</div></div>
-        <a class="btn btn-primary js-checkout ${g.ok ? '' : 'disabled'}" href="/checkout?vendor=${g.vendor.id}" ${g.ok ? '' : raw('aria-disabled="true"')}>Checkout with this supplier</a>
+        <a class="btn btn-primary js-checkout ${g.ok ? '' : 'disabled'}" href="/checkout?vendor=${g.vendor.id}" ${g.ok ? '' : raw('aria-disabled="true"')}>Checkout with this supplier${icon('arrow')}</a>
       </footer>
     </section>`)}
   </div>`;
@@ -87,7 +88,7 @@ export function addressFields(a: Partial<AddressRow> = {}, prefix = ''): SafeHtm
 export function checkoutPage(g: CartGroup, addresses: AddressRow[], csrf: string, shipTo: string, error?: string, selected?: { address?: string; method?: string }): SafeHtml {
   const method = selected?.method && SHIPPING[selected.method] ? selected.method : 'standard';
   const addrSel = selected?.address ?? String(addresses.find((a) => a.is_default)?.id ?? addresses[0]?.id ?? 'new');
-  return html`<div class="container b-page"><h1>Checkout</h1>
+  return html`<div class="container b-page b-has-bar"><h1>Checkout</h1>
     ${error ? html`<div class="alert alert-err" role="alert">${error}</div>` : ''}
     <form method="post" action="/checkout" class="b-checkout" data-checkout novalidate>
       ${csrfField(csrf)}<input type="hidden" name="vendor_id" value="${g.vendor.id}">
@@ -114,10 +115,12 @@ export function checkoutPage(g: CartGroup, addresses: AddressRow[], csrf: string
         <dl class="b-dl"><dt>Items subtotal</dt><dd>${usd(g.subtotal)}</dd>
           <dt>Shipping</dt><dd data-ship>${usd(shippingCost(method, g.units))}</dd>
           <dt class="b-total">Total</dt><dd class="b-total" data-total data-sub="${g.subtotal}">${usd(g.subtotal + shippingCost(method, g.units))}</dd></dl>
-        <div class="b-escrow"><b>Trade Assurance escrow</b><p class="small">Your payment is held in escrow and only released to the supplier after you confirm receipt of your order. If the order is not shipped or does not match, you can request a refund.</p></div>
+        <div class="b-escrow">${icon('shield')}<div><b>Trade Assurance escrow</b><p class="small">Your payment is held in escrow and only released to the supplier after you confirm receipt of your order. If the order is not shipped or does not match, you can request a refund.</p></div></div>
         <p class="small muted">Demo marketplace: payment is simulated. No card details are collected.</p>
-        <button class="btn btn-primary btn-lg btn-block" type="submit" ${g.ok ? '' : raw('disabled')}>Pay securely</button>
+        <button class="btn btn-primary btn-lg btn-block b-pay-main" type="submit" ${g.ok ? '' : raw('disabled')}>${icon('lock')}<span>Pay securely</span></button>
         <a class="small" href="/cart">Back to cart</a>
       </aside>
+      <div class="b-bar" role="region" aria-label="Order total"><div><small class="muted">Total</small><b data-total-mirror>${usd(g.subtotal + shippingCost(method, g.units))}</b></div>
+        <button class="btn btn-primary btn-lg" type="submit" ${g.ok ? '' : raw('disabled')}>${icon('lock')}<span>Pay securely</span></button></div>
     </form></div>`;
 }

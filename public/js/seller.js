@@ -3,12 +3,13 @@
   'use strict';
   var $ = function (s, r) { return (r || document).querySelector(s); };
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
-  function toast(msg) {
+  function toast(msg, kind) {
     var box = document.getElementById('toasts');
-    if (!box) { try { alert(msg); } catch (e) {} return; }
-    var t = document.createElement('div'); t.className = 'toast'; t.textContent = msg; box.appendChild(t);
-    setTimeout(function () { t.remove(); }, 2600);
+    if (!box) { box = document.createElement('div'); box.id = 'toasts'; box.className = 'sc-own'; box.setAttribute('aria-live', 'polite'); document.body.appendChild(box); }
+    var t = document.createElement('div'); t.className = 'toast' + (kind ? ' ' + kind : ''); t.textContent = msg; box.appendChild(t);
+    setTimeout(function () { t.remove(); }, 3200);
   }
+  window.blToast = window.blToast || toast;
   function copyText(text) {
     if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(text);
     return new Promise(function (res, rej) {
@@ -25,8 +26,8 @@
     var t = e.target.closest ? e.target.closest('[data-copy],[data-share-url],[data-qr-download],.rep-x,[data-add],[data-st-nav]') : null;
     if (!t) return;
     if (t.hasAttribute('data-copy')) {
-      var label = t.getAttribute('data-copy-label') || t.textContent;
-      copyText(t.getAttribute('data-copy')).then(function () { t.textContent = 'Copied ✓'; toast('Store link copied'); setTimeout(function () { t.textContent = label; }, 1800); },
+      var lab = t.querySelector('span') || t, label = lab.textContent;
+      copyText(t.getAttribute('data-copy')).then(function () { lab.textContent = 'Copied'; toast('Store link copied', 'ok'); setTimeout(function () { lab.textContent = label; }, 1800); },
         function () { var i = $('#store-url'); if (i) { i.select(); } toast('Press Ctrl+C to copy'); });
     } else if (t.hasAttribute('data-share-url')) {
       var url = t.getAttribute('data-share-url');
@@ -108,7 +109,7 @@
       var h = document.createElement('input'); h.type = 'hidden'; h.name = name; h.value = key;
       var tag = document.createElement('span'); tag.className = 'up-tag'; tag.textContent = 'Cover';
       var act = document.createElement('div'); act.className = 'up-act';
-      [['up-l', '‹', 'Move left'], ['up-r', '›', 'Move right'], ['up-x', '✕', 'Remove']].forEach(function (d) {
+      [['up-l', '\u2039', 'Move left'], ['up-r', '\u203a', 'Move right'], ['up-x', '\u00d7', 'Remove']].forEach(function (d) {
         if (!multi && d[0] !== 'up-x') return;
         var b = document.createElement('button'); b.type = 'button'; b.className = d[0]; b.textContent = d[1]; b.title = d[2]; b.setAttribute('aria-label', d[2]); act.appendChild(b);
       });
@@ -121,24 +122,36 @@
       else if (b.classList.contains('up-r') && li.nextElementSibling) list.insertBefore(li.nextElementSibling, li);
       refresh();
     });
+    var prog = $('.up-prog', root), bar = prog && prog.firstElementChild;
+    function setProg(p) { if (!prog) return; prog.hidden = p == null; if (p != null) { bar.style.width = Math.round(p) + '%'; prog.setAttribute('aria-valuenow', Math.round(p)); } }
+    function upload(f) {
+      return new Promise(function (resolve, reject) {
+        var xhr = new XMLHttpRequest(), fd = new FormData(); fd.append('file', f);
+        xhr.open('POST', '/api/upload'); xhr.setRequestHeader('x-csrf-token', csrf); xhr.withCredentials = true;
+        xhr.upload.onprogress = function (e) { if (e.lengthComputable) upload.onp && upload.onp(e.loaded / e.total); };
+        xhr.onload = function () {
+          var j = {}; try { j = JSON.parse(xhr.responseText); } catch (x) {}
+          if (xhr.status >= 200 && xhr.status < 300 && j.key) resolve(j); else reject(new Error(j.error || 'Upload failed (' + xhr.status + ')'));
+        };
+        xhr.onerror = function () { reject(new Error('Network error - check your connection and try again.')); };
+        xhr.send(fd);
+      });
+    }
     async function send(files) {
       files = Array.prototype.slice.call(files).filter(function (f) { return /^image\//.test(f.type); });
-      if (!files.length) { say('Please choose image files.', true); return; }
+      if (!files.length) { say('Please choose image files (JPG, PNG, WebP or GIF).', true); return; }
       if (!multi) files = files.slice(0, 1);
-      root.classList.add('busy'); var okN = 0;
-      for (var i = 0; i < files.length; i++) {
+      root.classList.add('busy'); var okN = 0, n = files.length;
+      for (var i = 0; i < n; i++) {
         var f = files[i];
         if (f.size > MAX) { say(f.name + ' is larger than 5 MB.', true); continue; }
-        say('Uploading ' + (i + 1) + ' of ' + files.length + '…');
-        try {
-          var fd = new FormData(); fd.append('file', f);
-          var r = await fetch('/api/upload', { method: 'POST', body: fd, headers: { 'x-csrf-token': csrf }, credentials: 'same-origin' });
-          var j = await r.json().catch(function () { return {}; });
-          if (!r.ok) throw new Error(j.error || 'Upload failed (' + r.status + ')');
-          add(j.key, j.url || '/media/' + j.key); okN++;
-        } catch (err) { say(err.message || 'Upload failed', true); }
+        (function (idx) { upload.onp = function (r) { setProg(((idx + r) / n) * 100); say('Uploading ' + (idx + 1) + ' of ' + n + '… ' + Math.round(r * 100) + '%'); }; })(i);
+        say('Uploading ' + (i + 1) + ' of ' + n + '…'); setProg((i / n) * 100);
+        try { var j = await upload(f); add(j.key, j.url || '/media/' + j.key); okN++; }
+        catch (err) { say(err.message || 'Upload failed', true); }
       }
-      root.classList.remove('busy'); if (okN) say(okN + ' image' + (okN > 1 ? 's' : '') + ' uploaded.');
+      root.classList.remove('busy'); setProg(okN ? 100 : null); setTimeout(function () { setProg(null); }, 700);
+      if (okN) { say(okN + ' image' + (okN > 1 ? 's' : '') + ' uploaded.'); }
       input.value = '';
     }
     input.addEventListener('change', function () { if (input.files.length) send(input.files); });
@@ -150,10 +163,61 @@
   }
   $$('.img-uploader').forEach(initUploader);
 
-  /* ---- block submit while uploads are running ---- */
-  $$('form').forEach(function (f) {
+  /* ---- forms: block while uploads run, prevent double submit, inline validation ---- */
+  function fieldHost(el) { return el.closest('.fld') || el.parentNode; }
+  function clearErr(el) {
+    el.classList.remove('is-invalid'); el.removeAttribute('aria-invalid');
+    var h = fieldHost(el), m = h && h.querySelector('.fld-err'); if (m) m.remove();
+  }
+  function showErr(el, msg) {
+    var h = fieldHost(el); if (!h) return;
+    el.classList.add('is-invalid'); el.setAttribute('aria-invalid', 'true');
+    var m = h.querySelector('.fld-err');
+    if (!m) { m = document.createElement('span'); m.className = 'fld-err'; m.setAttribute('role', 'alert'); h.appendChild(m); }
+    m.textContent = msg;
+  }
+  function friendly(el) {
+    var v = el.validity;
+    if (v.valueMissing) return 'This field is required.';
+    if (v.typeMismatch) return 'Please enter a valid value.';
+    if (v.rangeUnderflow) return 'Value must be at least ' + el.min + '.';
+    if (v.rangeOverflow) return 'Value must be at most ' + el.max + '.';
+    if (v.tooLong) return 'Too long (max ' + el.maxLength + ' characters).';
+    return el.validationMessage || 'Please check this field.';
+  }
+  document.addEventListener('invalid', function (e) {
+    var el = e.target; if (!el.closest || !el.closest('.sc-form')) return;
+    e.preventDefault(); showErr(el, friendly(el));
+  }, true);
+  document.addEventListener('input', function (e) { var el = e.target; if (el.classList && el.classList.contains('is-invalid')) clearErr(el); });
+  $$('form.sc-form').forEach(function (f) {
     f.addEventListener('submit', function (e) {
-      if ($('.img-uploader.busy', f)) { e.preventDefault(); toast('Please wait for uploads to finish.'); }
+      if ($('.img-uploader.busy', f)) { e.preventDefault(); toast('Please wait for uploads to finish.'); return; }
+      if (!f.hasAttribute('novalidate') || f.hasAttribute('data-product-form')) {
+        if (!f.checkValidity()) { e.preventDefault(); var first = $('.is-invalid', f); if (first) { first.scrollIntoView({ block: 'center', behavior: 'smooth' }); first.focus({ preventScroll: true }); } return; }
+      }
     });
   });
+  var locked = new WeakSet();
+  document.addEventListener('submit', function (e) {
+    var f = e.target; if (!f || f.tagName !== 'FORM' || e.defaultPrevented) return;
+    if (locked.has(f)) { e.preventDefault(); return; }
+    var sub = e.submitter;
+    if (sub && sub.hasAttribute('data-nolock')) return;
+    locked.add(f);
+    setTimeout(function () {
+      $$('button[type=submit],button:not([type]),input[type=submit]', f).forEach(function (b) { if (!b.hasAttribute('data-nolock')) { b.classList.add('is-loading'); b.setAttribute('aria-busy', 'true'); } });
+    }, 0);
+  });
+  window.addEventListener('pageshow', function () {
+    $$('.is-loading[aria-busy]').forEach(function (b) { b.classList.remove('is-loading'); b.removeAttribute('aria-busy'); });
+    locked = new WeakSet();
+  });
+
+  /* ---- flash messages become toasts ---- */
+  $$('[data-flash]').forEach(function (el) {
+    toast(el.textContent.trim(), el.getAttribute('data-flash'));
+    el.remove();
+  });
+  try { var u = new URL(location.href); if (u.searchParams.has('ok')) { u.searchParams.delete('ok'); history.replaceState(null, '', u.pathname + (u.search || '') + u.hash); } } catch (x) {}
 })();

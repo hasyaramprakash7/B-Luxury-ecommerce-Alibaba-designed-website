@@ -1,4 +1,4 @@
-// A2 owns. Shell for every page. Signature is a contract used by all agents.
+// B1 owns. Shell for every page. Signature is a contract used by all agents.
 import { html, raw, esc, SafeHtml } from '../lib/html';
 import type { SessionUser } from '../types';
 import { icon } from './ui';
@@ -9,14 +9,14 @@ export interface LayoutOpts {
   user?: SessionUser | null;
   description?: string;
   csrf?: string;
-  /** 'market' = full marketplace header; 'seller' = seller-center chrome; 'store' = vendor storefront (own header supplied in body) ; 'bare' = no chrome */
+  /** 'market' = full marketplace header; 'seller' = seller-center / admin sidebar chrome; 'store' = vendor storefront (own header supplied in body) ; 'bare' = no chrome */
   chrome?: 'market' | 'seller' | 'store' | 'bare';
   q?: string;
   themeColor?: string;
   head?: SafeHtml | string;
   scripts?: string[];
-  // --- optional additions (A2) ---
-  /** seller chrome: which sidebar item is active: dashboard|products|orders|rfq|inquiries|store|analytics */
+  // --- optional additions ---
+  /** seller chrome: active sidebar item. Seller: dashboard|products|orders|rfq|inquiries|store|analytics. Admin: an href (e.g. '/admin/orders') or key (dashboard|businesses|admins|users|products|orders|categories|audit) */
   active?: string;
   cartCount?: number;
   unreadCount?: number;
@@ -24,8 +24,9 @@ export interface LayoutOpts {
   tab?: string;
   /** extra class on <body> */
   bodyClass?: string;
-  /** full-width: skip nothing, reserved */
   canonical?: string;
+  /** Which installable app this page belongs to. Default: chrome==='seller' ? 'seller' : 'shopper'. Admin pages pass 'admin'. */
+  app?: 'shopper' | 'seller' | 'admin';
 }
 
 const str = (v: SafeHtml | string | undefined) => (v instanceof SafeHtml ? v.value : v == null ? '' : esc(v));
@@ -34,20 +35,21 @@ const color = (c?: string) => (c && /^#[0-9a-fA-F]{3,8}$/.test(c) ? c : '');
 const LOGO_MARK = `<img src="/img/logo-bluxury.png" alt="" width="40" height="40" decoding="async">`;
 export const logo = (cls = '') => raw(`<a class="logo ${cls}" href="/" aria-label="B Luxury home">${LOGO_MARK}<span><b>B</b> Luxury</span></a>`);
 
-function userMenu(u: SessionUser, csrf: string, unread: number): SafeHtml {
+/** Sun/moon pill switch. Behaviour lives in market.js ([data-theme-toggle]). */
+const themeToggle = (cls = '') => raw(`<button class="theme-toggle ${cls}" type="button" role="switch" aria-checked="false" aria-label="Dark mode" title="Toggle light / dark theme" data-theme-toggle><span class="tt-track"><span class="tt-ic tt-sun">${icon('sun')}</span><span class="tt-ic tt-moon">${icon('moon')}</span><span class="tt-thumb"></span></span></button>`);
+
+function userMenu(u: SessionUser, csrf: string): SafeHtml {
   const initial = (u.full_name || u.username || '?').charAt(0).toUpperCase();
   const isVendor = u.role === 'vendor' || !!u.vendor;
   return html`<div class="menu-wrap"><button class="hact keep" type="button" aria-haspopup="true"><span class="avatar">${initial}</span><span class="lbl">Account</span></button>
   <div class="dropdown" role="menu">
     <div style="padding:8px 12px"><b>${u.full_name || u.username}</b><div class="small muted">${u.email}</div></div><hr>
-    <a href="/account">My account</a><a href="/orders">My orders</a><a href="/wishlist">Wishlist</a><a href="/rfq">My RFQs</a><a href="/messages">Messages</a>
-    ${isVendor ? html`<hr><a href="/seller">Seller center</a>${u.vendor ? html`<a href="/${u.vendor.slug}">My public store</a>` : ''}` : ''}
-    ${u.role === 'admin' ? html`<hr><a href="/admin">Admin</a>` : ''}
+    <a href="/account">${icon('user')} My account</a><a href="/orders">${icon('orders')} My orders</a><a href="/wishlist">${icon('heart')} Wishlist</a><a href="/rfq">${icon('rfq')} My RFQs</a><a href="/messages">${icon('msg')} Messages</a>
+    ${isVendor ? html`<hr><a href="/seller">${icon('store')} Seller center</a>${u.vendor ? html`<a href="/${u.vendor.slug}">${icon('globe')} My public store</a>` : ''}` : ''}
+    ${u.role === 'admin' ? html`<hr><a href="/admin">${icon('settings')} Admin</a>` : ''}
     <hr><form method="post" action="/logout"><input type="hidden" name="_csrf" value="${csrf}"><button type="submit">Sign out</button></form>
   </div></div>`;
 }
-
-const NAV_ICON = (n: string) => icon(n);
 
 function marketHeader(o: LayoutOpts): SafeHtml {
   const u = o.user || null;
@@ -56,47 +58,54 @@ function marketHeader(o: LayoutOpts): SafeHtml {
   const isVendor = !!u && (u.role === 'vendor' || !!u.vendor);
   const cart = o.cartCount || 0, unread = o.unreadCount || 0;
   return html`
-<div class="promo">Free sample shipping on your first order &middot; <a href="/rfq/new">Post a request for quotation</a> &middot; Protected by <a href="/verified">Trade Assurance</a></div>
+<div class="promo"><span>${icon('sparkle')} Free sample shipping on your first order</span><span class="promo-sep">&middot;</span><a href="/rfq/new">Request a quotation</a><span class="promo-sep">&middot;</span><span>Protected by <a href="/verified">Trade Assurance</a></span></div>
 <header class="topbar"><div class="container">
-  <button class="burger" type="button" aria-label="Open menu" data-drawer-open>${NAV_ICON('menu')}</button>
+  <button class="burger" type="button" aria-label="Open menu" data-drawer-open>${icon('menu')}</button>
   ${logo()}
   <div class="searchbar" role="search">
     <form action="/search" method="get" autocomplete="off" data-search>
       <select name="tab" aria-label="Search in"><option value="products" ${tab === 'products' ? raw('selected') : ''}>Products</option><option value="suppliers" ${tab === 'suppliers' ? raw('selected') : ''}>Suppliers</option></select>
-      <input type="search" name="q" value="${o.q || ''}" placeholder="What are you looking for?" aria-label="Search" data-suggest>
+      <input type="search" name="q" value="${o.q || ''}" placeholder="Search products, brands, suppliers" aria-label="Search" data-suggest enterkeyhint="search">
       <input type="hidden" name="ai" value="" data-ai-field>
       <button class="ai-toggle" type="button" data-ai-toggle aria-pressed="false" title="AI Mode: describe what you need in plain words">${icon('sparkle')}<span class="t">AI Mode</span></button>
       <button class="sb-btn" type="button" data-image-search title="Search by image" aria-label="Search by image">${icon('camera')}</button>
-      <button class="sb-go" type="submit">${icon('search')}<span>Search</span></button>
+      <button class="sb-go" type="submit" aria-label="Search">${icon('search')}<span>Search</span></button>
     </form>
     <input type="file" accept="image/*" hidden data-image-input>
     <div class="suggest" data-suggest-box role="listbox"></div>
   </div>
   <div class="hactions">
-    <div class="hlocale"><span>Deliver to</span><b>Worldwide &middot; USD</b></div>
-    <a class="hact keep" href="/cart" aria-label="Cart">${icon('cart')}<span class="lbl">Cart</span>${cart ? html`<span class="count">${cart}</span>` : ''}</a>
+    <a class="btn btn-gold btn-sm get-app" href="/apps" data-install>${icon('install')}<span>Get the app</span></a>
+    ${themeToggle()}
+    <div class="hlocale" title="Language and currency">${icon('globe')}<span>EN &middot; USD</span></div>
     <a class="hact" href="/messages" aria-label="Messages">${icon('msg')}<span class="lbl">Messages</span>${unread ? html`<span class="count">${unread}</span>` : ''}</a>
-    <a class="hact" href="/orders">${icon('box')}<span class="lbl">Orders</span></a>
-    <div class="hauth">${u ? userMenu(u, csrf, unread) : html`<a class="hact keep" href="/login"><span class="lbl" style="font-weight:700">Sign in</span></a><a class="btn btn-outline btn-sm" href="/signup">Create account</a>`}</div>
+    <a class="hact" href="/orders" aria-label="Orders">${icon('orders')}<span class="lbl">Orders</span></a>
+    <a class="hact keep" href="/cart" aria-label="Cart">${icon('cart')}<span class="lbl">Cart</span>${cart ? html`<span class="count">${cart}</span>` : ''}</a>
+    <div class="hauth">${u ? userMenu(u, csrf) : html`<a class="hact keep" href="/login" aria-label="Sign in">${icon('user')}<span class="lbl">Sign in</span></a><a class="btn btn-gold-outline btn-sm" href="/signup">Create account</a>`}</div>
   </div>
 </div></header>
 <nav class="subnav" aria-label="Main"><div class="container">
-  <button class="sn" type="button" data-mega-toggle aria-expanded="false">${icon('menu')} All categories</button>
-  <a class="sn" href="/verified">Verified manufacturers</a>
+  <button class="sn sn-all" type="button" data-mega-toggle aria-expanded="false">${icon('menu')} All categories ${icon('chev', 'sn-chev')}</button>
+  <a class="sn" href="/verified">${icon('badge-check')} Verified manufacturers</a>
   <a class="sn" href="/dropshipping">Dropshipping</a>
   <a class="sn" href="/rfq/new">Request for quotation</a>
   <a class="sn" href="/suppliers">Suppliers</a>
   <a class="sn" href="/help">Help Center</a>
-  <div class="sn-right">${isVendor ? html`<a class="sn" href="/seller" style="color:var(--brand)">${icon('store')} Seller center</a>` : html`<a class="sn" href="/signup?as=seller" style="color:var(--brand)">${icon('store')} Sell on B Luxury</a>`}</div>
+  <div class="sn-right">${isVendor ? html`<a class="sn sn-gold" href="/seller">${icon('store')} Seller center</a>` : html`<a class="sn sn-gold" href="/signup?as=seller">${icon('store')} Sell on B Luxury</a>`}</div>
   <div class="mega" data-mega><div class="mega-l" data-mega-l><div class="mega-load">Loading categories&hellip;</div></div><div class="mega-r" data-mega-r></div></div>
 </div></nav>
 <div class="drawer-bg" data-drawer-close></div>
-<aside class="drawer" data-drawer aria-label="Menu">
-  <div class="row between" style="margin-bottom:8px">${logo()}<button class="burger" style="display:block" type="button" data-drawer-close aria-label="Close">&times;</button></div>
-  ${u ? html`<div class="small muted" style="margin-bottom:6px">Signed in as <b>${u.username}</b></div>` : html`<div class="row" style="margin:8px 0"><a class="btn btn-primary btn-sm" href="/login">Sign in</a><a class="btn btn-outline btn-sm" href="/signup">Create account</a></div>`}
-  <a href="/categories">${icon('grid')} All categories</a><a href="/verified">${icon('shield')} Verified manufacturers</a><a href="/dropshipping">${icon('truck')} Dropshipping</a>
-  <a href="/rfq/new">${icon('doc')} Request for quotation</a><a href="/suppliers">${icon('factory')} Suppliers</a><a href="/orders">${icon('box')} Orders</a><a href="/wishlist">${icon('heart')} Wishlist</a><a href="/help">${icon('help')} Help Center</a>
+<aside class="drawer sheet" data-drawer aria-label="Menu" role="dialog">
+  <div class="sheet-grab" aria-hidden="true"></div>
+  <div class="row between" style="margin-bottom:6px">${logo()}<button class="icon-btn" type="button" data-drawer-close aria-label="Close menu">${icon('close')}</button></div>
+  ${u ? html`<div class="small muted" style="margin:4px 0 8px">Signed in as <b>${u.username}</b></div>` : html`<div class="row" style="margin:8px 0"><a class="btn btn-primary" href="/login">Sign in</a><a class="btn btn-outline" href="/signup">Create account</a></div>`}
+  <div class="sheet-list">
+  <a href="/categories">${icon('grid')} All categories</a><a href="/verified">${icon('badge-check')} Verified manufacturers</a><a href="/dropshipping">${icon('truck')} Dropshipping</a>
+  <a href="/rfq/new">${icon('rfq')} Request for quotation</a><a href="/suppliers">${icon('factory')} Suppliers</a><a href="/orders">${icon('orders')} Orders</a><a href="/wishlist">${icon('heart')} Wishlist</a><a href="/help">${icon('help')} Help Center</a>
   ${isVendor ? html`<a href="/seller">${icon('store')} Seller center</a>` : html`<a href="/signup?as=seller">${icon('store')} Sell on B Luxury</a>`}
+  <a href="/apps" data-install>${icon('install')} Get the app</a>
+  </div>
+  <div class="sheet-foot">${themeToggle('tt-wide')}<span class="small muted">Theme</span></div>
   ${u ? html`<form method="post" action="/logout"><input type="hidden" name="_csrf" value="${csrf}"><button class="btn btn-block" style="margin-top:12px" type="submit">Sign out</button></form>` : ''}
 </aside>`;
 }
@@ -106,37 +115,60 @@ function marketFooter(): SafeHtml {
   return html`
 <section class="assure" aria-label="Why B Luxury"><div class="container">
   <div class="assure-item">${icon('shield')}<div><b>Trade Assurance</b><span>Payments held in escrow until you confirm delivery.</span></div></div>
-  <div class="assure-item">${icon('check')}<div><b>Verified suppliers</b><span>Business licences and factories checked.</span></div></div>
+  <div class="assure-item">${icon('badge-check')}<div><b>Verified suppliers</b><span>Business licences and factories checked.</span></div></div>
   <div class="assure-item">${icon('truck')}<div><b>Tracked delivery</b><span>Follow every order from factory to door.</span></div></div>
   <div class="assure-item">${icon('help')}<div><b>Dispute support</b><span>Our team steps in if something goes wrong.</span></div></div>
 </div></section>
 <footer class="footer"><div class="container">
   <div class="footer-cols">
-    <div>${logo()}<p style="margin-top:12px">B Luxury connects buyers with verified manufacturers and wholesalers. Source, compare, negotiate and order with confidence.</p></div>
+    <div class="footer-brand">${logo()}<p>B Luxury connects buyers with verified manufacturers and wholesalers. Source, compare, negotiate and order with confidence.</p>
+      <div class="app-badges"><a class="app-badge" href="/apps">${icon('install')}<span><small>Install the</small><b>Shopper app</b></span></a><a class="app-badge" href="/apps">${icon('store')}<span><small>Install the</small><b>Seller app</b></span></a></div></div>
     <div><h4>Buy</h4><ul><li><a href="/categories">All categories</a></li><li><a href="/rfq/new">Request for quotation</a></li><li><a href="/dropshipping">Dropshipping</a></li><li><a href="/suppliers">Find suppliers</a></li></ul></div>
-    <div><h4>Sell</h4><ul><li><a href="/signup?as=seller">Become a supplier</a></li><li><a href="/seller">Seller center</a></li><li><a href="/verified">Get verified</a></li></ul></div>
+    <div><h4>Sell</h4><ul><li><a href="/signup?as=seller">Become a supplier</a></li><li><a href="/seller">Seller center</a></li><li><a href="/verified">Get verified</a></li><li><a href="/apps">Seller app</a></li></ul></div>
     <div><h4>Support</h4><ul><li><a href="/help">Help Center</a></li><li><a href="/help#ta">Trade Assurance</a></li><li><a href="/help#shipping">Shipping &amp; delivery</a></li><li><a href="/help#disputes">Disputes &amp; refunds</a></li></ul></div>
-    <div><h4>Company</h4><ul><li><a href="/help#about">About B Luxury</a></li><li><a href="/verified">Verification programme</a></li><li><a href="/login">Sign in</a></li></ul></div>
+    <div><h4>Company</h4><ul><li><a href="/help#about">About B Luxury</a></li><li><a href="/verified">Verification programme</a></li><li><a href="/apps">Get the apps</a></li><li><a href="/login">Sign in</a></li></ul></div>
   </div>
+  <div class="pay-row" aria-label="Payment and trust">${icon('lock')}<span class="pay">Secure escrow</span><span class="pay">Visa</span><span class="pay">Mastercard</span><span class="pay">Bank transfer</span><span class="pay">${icon('shield')} Trade Assurance</span><span class="pay">${icon('badge-check')} Verified suppliers</span></div>
   <div class="footer-bottom"><span>&copy; ${y} B Luxury. All rights reserved.</span><span>Payments in this demo are simulated escrow.</span></div>
 </div></footer>
-<nav class="bottomnav" aria-label="Mobile"><a href="/" data-nav="home">${icon('home')}Home</a><a href="/categories" data-nav="categories">${icon('grid')}Categories</a><a href="/messages" data-nav="messages">${icon('msg')}Messages</a><a href="/cart" data-nav="cart">${icon('cart')}Cart</a><a href="/account" data-nav="account">${icon('user')}Account</a></nav>`;
+<nav class="bottomnav" aria-label="Mobile"><a href="/" data-nav="home">${icon('home')}<span>Home</span></a><a href="/categories" data-nav="categories">${icon('grid')}<span>Categories</span></a><a href="/messages" data-nav="messages">${icon('msg')}<span>Messages</span></a><a href="/cart" data-nav="cart">${icon('cart')}<span>Cart</span></a><a href="/account" data-nav="account">${icon('user')}<span>Account</span></a></nav>`;
 }
 
 const SELLER_NAV: [string, string, string, string][] = [
   ['dashboard', '/seller', 'Dashboard', 'dash'], ['products', '/seller/products', 'Products', 'box'], ['orders', '/seller/orders', 'Orders', 'truck'],
-  ['rfq', '/seller/rfq', 'RFQ', 'doc'], ['inquiries', '/seller/inquiries', 'Inquiries', 'inbox'], ['store', '/seller/store', 'Store', 'store'], ['analytics', '/seller/analytics', 'Analytics', 'chart'],
+  ['rfq', '/seller/rfq', 'RFQ', 'rfq'], ['inquiries', '/seller/inquiries', 'Inquiries', 'inbox'], ['store', '/seller/store', 'Store', 'store'], ['analytics', '/seller/analytics', 'Analytics', 'chart'],
+];
+/** [key, href, label, icon, superOnly] */
+const ADMIN_NAV: [string, string, string, string, boolean][] = [
+  ['dashboard', '/admin', 'Dashboard', 'dash', false],
+  ['businesses', '/admin/main/businesses', 'Businesses', 'building', true],
+  ['admins', '/admin/main/admins', 'Admins', 'lock', true],
+  ['users', '/admin/main/users', 'Users', 'users', true],
+  ['products', '/admin/products', 'Products', 'box', false],
+  ['orders', '/admin/orders', 'Orders', 'truck', false],
+  ['categories', '/admin/categories', 'Categories', 'grid', false],
+  ['audit', '/admin/audit', 'Audit', 'audit', false],
 ];
 
-function sellerChrome(o: LayoutOpts, body: string): string {
+function sellerChrome(o: LayoutOpts, body: string, app: 'seller' | 'admin' | 'shopper'): string {
   const u = o.user;
-  const nav = SELLER_NAV.map(([k, href, label, ic]) => html`<a href="${href}" ${o.active === k ? raw('class="on" aria-current="page"') : ''}>${icon(ic)} ${label}</a>`).map(String).join('');
-  return `<header class="seller-top"><div class="container">${logo()}<span style="opacity:.7">Seller center</span><span style="margin-left:auto"></span>${u?.vendor ? `<a href="/${esc(u.vendor.slug)}">View my store</a>` : ''}<a href="/">Marketplace</a>${u ? `<form method="post" action="/logout" style="margin:0"><input type="hidden" name="_csrf" value="${esc(o.csrf || '')}"><button class="btn btn-sm btn-ghost" style="color:#fff" type="submit">Sign out</button></form>` : ''}</div></header>
-<div class="seller-shell"><aside class="seller-side"><nav class="seller-nav" aria-label="Seller">${nav}</nav></aside><main class="seller-main" id="main">${body}</main></div>`;
+  const isAdmin = app === 'admin';
+  const act = (o.active || '').replace(/\/+$/, '') || (isAdmin ? '/admin' : '');
+  const items = isAdmin
+    ? ADMIN_NAV.filter((n) => !n[4] || u?.is_super).map(([k, href, label, ic]) => ({ on: act === k || act === href || (k === 'dashboard' && act === '/admin'), href, label, ic }))
+    : SELLER_NAV.map(([k, href, label, ic]) => ({ on: act === k || act === href, href, label, ic }));
+  const nav = items.map((n) => html`<a href="${n.href}" ${n.on ? raw('class="on" aria-current="page"') : ''}>${icon(n.ic)}<span>${n.label}</span></a>`).map(String).join('');
+  const install = `<a class="side-install" href="/apps" data-install>${String(icon('install'))}<span>Install ${isAdmin ? 'Admin' : 'Seller'} app</span></a>`;
+  const label = isAdmin ? 'Admin' : 'Seller center';
+  return `<header class="seller-top"><div class="container">${logo()}<span class="st-label">${label}</span><span class="st-spacer"></span>${!isAdmin && u?.vendor ? `<a class="st-link" href="/${esc(u.vendor.slug)}">${String(icon('globe'))}<span>View my store</span></a>` : ''}<a class="st-link" href="/">${String(icon('home'))}<span>Marketplace</span></a>${String(themeToggle('tt-dark'))}${u ? `<form method="post" action="/logout" style="margin:0"><input type="hidden" name="_csrf" value="${esc(o.csrf || '')}"><button class="btn btn-sm btn-ghost st-out" type="submit">Sign out</button></form>` : ''}</div></header>
+<div class="seller-shell"><aside class="seller-side"><nav class="seller-nav" aria-label="${label}">${nav}${install}</nav></aside><main class="seller-main" id="main">${body}</main></div>`;
 }
+
+const THEME_BOOT = `(function(){try{var t=localStorage.getItem('bl_theme');if(t==='dark'||t==='light')document.documentElement.setAttribute('data-theme',t)}catch(e){}})()`;
 
 export function layout(o: LayoutOpts): string {
   const chrome = o.chrome || 'market';
+  const app = o.app || (chrome === 'seller' ? 'seller' : 'shopper');
   const body = str(o.body);
   const brand = color(o.themeColor);
   const desc = o.description || 'B Luxury: source from verified manufacturers and wholesalers. Compare prices, request quotes and order with Trade Assurance.';
@@ -145,27 +177,32 @@ export function layout(o: LayoutOpts): string {
   if (chrome === 'market') {
     inner = String(marketHeader(o)) + `<main id="main">${body}</main>` + String(marketFooter());
   } else if (chrome === 'seller') {
-    inner = sellerChrome(o, body);
+    inner = sellerChrome(o, body, app);
   } else if (chrome === 'store') {
-    inner = `<div class="store-bar"><div class="container"><span>${String(logo())}</span><span><a href="/">Marketplace</a> &middot; <a href="/rfq/new">RFQ</a> &middot; ${o.user ? `<a href="/account">${esc(o.user.username)}</a>` : '<a href="/login">Sign in</a>'}</span></div></div><main id="main">${body}</main>
-<footer class="footer" style="margin-top:30px"><div class="container footer-bottom" style="border:0;margin:0"><span>Powered by <a href="/">B Luxury</a> &middot; Protected by Trade Assurance</span><span><a href="/help">Help</a></span></div></footer>`;
+    inner = `<div class="store-bar"><div class="container"><span>${String(logo())}</span><span class="store-bar-links"><a href="/">Marketplace</a> &middot; <a href="/rfq/new">RFQ</a> &middot; ${o.user ? `<a href="/account">${esc(o.user.username)}</a>` : '<a href="/login">Sign in</a>'}</span></div></div><main id="main">${body}</main>
+<footer class="footer footer-slim"><div class="container footer-bottom" style="border:0;margin:0;padding:0"><span>Powered by <a href="/">B Luxury</a> &middot; Protected by Trade Assurance</span><span><a href="/help">Help</a> &middot; <a href="/apps">Get the app</a></span></div></footer>`;
   } else {
     inner = `<main id="main" style="flex:1">${body}</main>`;
   }
   const scripts = ['/js/market.js', ...(o.scripts || [])];
+  const tc = brand || (app === 'admin' ? '#012d24' : '#0a5c4c');
+  const brandCss = brand ? `<style>:root,:root[data-theme=dark]{--brand:${brand};--brand-600:${brand};--brand-d:${brand}}</style>` : '';
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<script>${THEME_BOOT}</script>
 <title>${esc(title)}</title><meta name="description" content="${esc(desc)}">
-<meta name="theme-color" content="${brand || '#ff6a00'}"><meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="${tc}"><meta name="color-scheme" content="light dark"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 ${o.csrf ? `<meta name="csrf" content="${esc(o.csrf)}">` : ''}${o.canonical ? `<link rel="canonical" href="${esc(o.canonical)}">` : ''}
-<link rel="icon" href="/img/logo-bluxury.png" type="image/png">
-<link rel="stylesheet" href="/css/app.css">
-${brand ? `<style>:root{--brand:${brand};--brand-d:${brand}}</style>` : ''}${str(o.head)}
-</head><body class="chrome-${chrome}${o.bodyClass ? ' ' + esc(o.bodyClass) : ''}" data-chrome="${chrome}">
+<link rel="manifest" href="/manifest/${app}.webmanifest">
+<link rel="icon" href="/icons/favicon-32.png" type="image/png" sizes="32x32"><link rel="apple-touch-icon" href="/icons/apple-touch-180.png">
+<link rel="stylesheet" href="/css/app.css"><link rel="stylesheet" href="/css/pwa.css">
+${brandCss}${str(o.head)}
+</head><body class="chrome-${chrome} app-${app}${o.bodyClass ? ' ' + esc(o.bodyClass) : ''}" data-chrome="${chrome}" data-app="${app}">
 <a class="sr-only" href="#main">Skip to content</a>
 ${inner}
 <div id="toasts" role="status" aria-live="polite"></div>
 <div class="cmp-tray" data-cmp-tray><div class="container"><div class="cmp-items" data-cmp-items></div><a class="btn btn-primary btn-sm" data-cmp-go href="/compare">Compare</a><button class="btn btn-sm" type="button" data-cmp-clear>Clear</button></div></div>
 ${scripts.map((s) => `<script src="${esc(s)}" defer></script>`).join('\n')}
+<script src="/js/pwa.js" defer></script>
 </body></html>`;
 }

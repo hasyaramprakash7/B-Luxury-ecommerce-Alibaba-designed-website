@@ -87,7 +87,7 @@ async function build() {
       year_established: v.est, employees: v.employees, main_categories: v.cats, business_type: v.type, logo_key: logoKey, banner_key: bannerKey,
       verified: v.verified, trade_assurance: 1, response_hours: v.response, on_time_rate: v.ontime, rating: 0, rating_count: 0, revenue_range: v.revenue,
       certifications: JSON.stringify(v.certs), theme_color: `#${[0, 1, 2].map((k) => Math.round(120 + 100 * Math.abs(Math.sin((v.hue + k * 120) * Math.PI / 180))).toString(16).padStart(2, '0')).join('')}`,
-      status: 'active', created_at: ago(100 - vi * 5),
+      status: 'active', approval_status: 'approved', approved_at: ago(100 - vi * 5), created_at: ago(100 - vi * 5),
     });
 
     for (const [title, cat, priceUsd, moq, unit, variants, specs] of v.products) {

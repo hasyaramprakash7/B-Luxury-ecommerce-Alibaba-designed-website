@@ -6,7 +6,7 @@ import { usd } from '../types';
 import { html, raw, SafeHtml } from '../lib/html';
 import { layout, type LayoutOpts } from '../views/layout';
 import {
-  icon, imgUrl, productCard, supplierCard, ratingStars, priceTierTable, breadcrumb, pagination, emptyState, productUrl, slugText,
+  icon, categoryIcon, imgUrl, productCard, supplierCard, ratingStars, priceTierTable, breadcrumb, pagination, emptyState, productUrl, slugText,
   PRODUCT_CARD_SELECT, PRODUCT_CARD_FROM, PRODUCT_VISIBLE, TA_POINTS,
   type ProductCardData, type SupplierCardData, type Tier,
 } from '../views/ui';
@@ -50,7 +50,7 @@ async function fetchCards(db: D1Database, where: string, params: unknown[], orde
 
 const SUPPLIER_SELECT = `SELECT v.id, v.slug, v.company_name, v.logo_key, v.country, v.city, v.year_established, v.verified, v.trade_assurance, v.rating, v.rating_count,
   v.response_hours, v.on_time_rate, v.main_categories, v.business_type, v.employees,
-  (SELECT COUNT(*) FROM products p WHERE p.vendor_id=v.id AND p.status='active') AS product_count FROM vendors v WHERE v.status='active'`;
+  (SELECT COUNT(*) FROM products p WHERE p.vendor_id=v.id AND p.status='active') AS product_count FROM vendors v WHERE v.status='active' AND v.approval_status='approved'`;
 
 async function withThumbs(db: D1Database, rows: SupplierCardData[]): Promise<SupplierCardData[]> {
   if (!rows.length) return rows;
@@ -76,20 +76,16 @@ app.get('/', async (c) => {
     db.prepare(`${SUPPLIER_SELECT} ORDER BY v.verified DESC, v.rating DESC, v.rating_count DESC LIMIT 4`).all<SupplierCardData>(),
   ]);
   const suppliers = await withThumbs(db, sup.results);
-  const rail = cats.slice(0, 12);
   const body = html`
 <div class="container">
   <section class="hero" aria-label="Featured">
-    <nav class="cat-rail" aria-label="Categories">
-      ${rail.map((ct) => html`<a data-fly="fly-${ct.id}" href="/c/${ct.slug}"><span class="ci">${ct.icon || '📦'}</span><span class="grow">${ct.name}</span><span class="muted">›</span></a>`)}
-      ${rail.map((ct) => html`<div class="cat-fly" id="fly-${ct.id}"><h4><a href="/c/${ct.slug}">${ct.name}</a></h4>${(ct.children || []).map((s) => html`<a href="/c/${s.slug}">${s.name}</a>`)}${!(ct.children || []).length ? html`<a href="/c/${ct.slug}">Browse all in ${ct.name}</a>` : ''}</div>`)}
-      <a href="/categories" style="color:var(--brand);font-weight:600"><span class="ci">${icon('grid')}</span>All categories</a>
-    </nav>
     <div class="hero-banner">
-      <h1>Source smarter from verified manufacturers</h1>
+      <span class="hero-eyebrow">Verified sourcing, worldwide</span>
+      <h1>Source the <em>finest</em> from verified manufacturers</h1>
       <p>Millions of ready-to-ship and made-to-order products. Compare tiered prices, chat with suppliers and pay securely with Trade Assurance.</p>
-      <form class="hero-search" action="/search" method="get"><input type="search" name="q" placeholder="Search products, e.g. wireless earbuds" aria-label="Search products"><button type="submit">Search</button></form>
-      <div class="row"><a class="btn btn-primary" href="/rfq/new">Request for quotation</a><a class="btn btn-outline" href="/verified">Verified manufacturers</a></div>
+      <form class="hero-search" action="/search" method="get"><input type="search" name="q" placeholder="Search products, e.g. leather handbag" aria-label="Search products" enterkeyhint="search"><button type="submit">Search</button></form>
+      <div class="row"><a class="btn btn-primary btn-lg" href="/rfq/new">Request for quotation</a><a class="btn btn-outline btn-lg" href="/verified">Verified manufacturers</a></div>
+      <div class="hero-pills"><span>${icon('shield')} Escrow protected</span><span>${icon('badge-check')} Audited suppliers</span><span>${icon('truck')} Tracked delivery</span></div>
     </div>
     <aside class="hero-side">
       <div class="card">
@@ -98,37 +94,43 @@ app.get('/', async (c) => {
         : html`<div class="welcome"><span class="avatar">B</span><div><b>Welcome to B Luxury</b><div class="small muted">Join to get quotes &amp; track orders</div></div></div>
           <div class="row"><a class="btn btn-primary btn-sm" href="/signup">Create account</a><a class="btn btn-outline btn-sm" href="/login">Sign in</a></div>`}
       </div>
-      <div class="card"><div class="panel-title">${icon('doc')} One request, many quotes</div><p class="small muted">Tell suppliers what you need and compare offers within 24 hours.</p><a class="btn btn-outline btn-sm" href="/rfq/new">Post a request</a></div>
+      <div class="card"><div class="panel-title">${icon('rfq')} One request, many quotes</div><p class="small muted">Tell suppliers what you need and compare offers within 24 hours.</p><a class="btn btn-outline btn-sm" href="/rfq/new">Post a request</a></div>
       <div class="card"><div class="panel-title">${icon('shield')} Trade Assurance</div><p class="small muted">Your payment is held in escrow until the goods arrive as agreed.</p><a class="btn btn-sm" href="/verified">Learn more</a></div>
     </aside>
   </section>
 
-  <section class="section">${sectionHead('Frequently searched', ['/categories', 'All categories'])}
-    <div class="tiles">${cats.slice(0, 6).map((ct) => html`<a class="tile" href="/c/${ct.slug}"><div class="tile-img">${ct.icon || '📦'}</div><span>${ct.name}</span></a>`)}</div>
+  <section class="trust-strip" aria-label="Why B Luxury">
+    <div>${icon('shield')}<p style="margin:0"><b>Secure payments</b><span>Escrow until delivery</span></p></div>
+    <div>${icon('badge-check')}<p style="margin:0"><b>Verified suppliers</b><span>Licence and factory audited</span></p></div>
+    <div>${icon('truck')}<p style="margin:0"><b>Tracked shipping</b><span>Factory to your door</span></p></div>
+    <div>${icon('help')}<p style="margin:0"><b>Dispute support</b><span>We step in if needed</span></p></div>
+  </section>
+
+  <section class="section">${sectionHead('Shop by category', ['/categories', 'All categories'])}
+    <div class="cat-icons">${cats.slice(0, 20).map((ct) => html`<a class="cat-ic" href="/c/${ct.slug}"><span class="ci">${categoryIcon(ct.slug)}</span><span>${ct.name}</span></a>`)}</div>
   </section>
 
   <section class="section">${sectionHead('Hot-sellers', ['/search?sort=orders', 'View more'])}
     ${hot.length ? grid(hot.map((p) => productCard(p, { compare: true }))) : emptyState('No products yet', 'Check back soon, new suppliers are joining every day.', { href: '/signup?as=seller', label: 'Become a supplier' })}
   </section>
 
-  <section class="rfq-banner"><div><h2>Can't find what you need?</h2><p>Post one Request for Quotation and let verified suppliers compete for your order. Free, takes 2 minutes.</p><a class="btn btn-primary btn-lg" href="/rfq/new">Request for quotation</a></div>
-    <div class="rfq-steps"><div><i>1</i> Describe your product &amp; quantity</div><div><i>2</i> Receive quotes from suppliers</div><div><i>3</i> Compare, chat and order securely</div></div></section>
+  <section class="app-banner" aria-label="Get the app">
+    <div><h2>Take B Luxury with you</h2><p>Install the app for faster browsing, instant order alerts and chat with suppliers. No app store needed, it installs straight from your browser.</p>
+      <div class="btns"><a class="btn btn-primary btn-lg" href="/apps" data-install>${icon('install')} Get the app</a><a class="btn btn-outline btn-lg" href="/apps">Seller &amp; Admin apps</a></div></div>
+    <div class="app-phone" aria-hidden="true"><img src="/img/logo-bluxury.png" alt="" width="64" height="64"><b>B Luxury</b><small>Wholesale</small></div>
+  </section>
 
   <section class="section">${sectionHead('Recommended for you', ['/search', 'See all'])}
     ${rec.length ? grid(rec.map((p) => productCard(p, { compare: true }))) : ''}
   </section>
 
+  <section class="rfq-banner"><div><h2>Can't find what you need?</h2><p>Post one Request for Quotation and let verified suppliers compete for your order. Free, takes 2 minutes.</p><a class="btn btn-primary btn-lg" href="/rfq/new">Request for quotation</a></div>
+    <div class="rfq-steps"><div><i>1</i> Describe your product &amp; quantity</div><div><i>2</i> Receive quotes from suppliers</div><div><i>3</i> Compare, chat and order securely</div></div></section>
+
   ${cust.length ? html`<section class="section">${sectionHead('Fast customization', ['/search?custom=1', 'More customizable products'])}<div class="cust-row">${cust.map((p) => productCard(p))}</div></section>` : ''}
 
   <section class="section">${sectionHead('Top-ranking suppliers', ['/suppliers', 'All suppliers'])}
     <div class="ranking">${suppliers.map((s) => supplierCard(s))}</div>
-  </section>
-
-  <section class="trade-strip" aria-label="Trade Assurance">
-    <div>${icon('shield')}<p><b>Secure payments</b><span>Funds held in escrow until you confirm delivery.</span></p></div>
-    <div>${icon('truck')}<p><b>On-time shipping</b><span>Get refunds if suppliers ship late.</span></p></div>
-    <div>${icon('check')}<p><b>Quality protection</b><span>Refund for quality issues or missing items.</span></p></div>
-    <div>${icon('help')}<p><b>Dispute support</b><span>Our team mediates when needed.</span></p></div>
   </section>
 </div>`;
   return render(c, { title: 'B Luxury - Global wholesale marketplace', body });
@@ -137,8 +139,8 @@ app.get('/', async (c) => {
 /* ------------------------------------------------------------ CATEGORIES */
 app.get('/categories', async (c) => {
   const cats = await loadCategories(c.env.DB);
-  const body = html`<div class="container">${breadcrumb([{ label: 'Home', href: '/' }, { label: 'All categories' }])}<h1>All categories</h1>
-  ${cats.length ? html`<div class="grid cols-3">${cats.map((ct) => html`<div class="card card-pad card-hover"><h3><a href="/c/${ct.slug}">${ct.icon || '📦'} ${ct.name}</a></h3>
+  const body = html`<div class="container">${breadcrumb([{ label: 'Home', href: '/' }, { label: 'All categories' }])}<h1>All categories</h1><p class="muted">Browse every product family, from electronics to fine jewelry.</p>
+  ${cats.length ? html`<div class="grid cols-3">${cats.map((ct) => html`<div class="card card-pad card-hover"><h3 class="row nowrap"><span class="ci-s">${categoryIcon(ct.slug)}</span><a href="/c/${ct.slug}">${ct.name}</a></h3>
     <div class="chips">${(ct.children || []).map((s) => html`<a class="chip" href="/c/${s.slug}">${s.name}</a>`)}</div></div>`)}</div>` : emptyState('No categories yet')}</div>`;
   return render(c, { title: 'All categories', body });
 });
@@ -182,14 +184,14 @@ function productOrder(f: F): { sql: string; params: unknown[] } {
 const PAGE = 20;
 
 async function countries(db: D1Database): Promise<string[]> {
-  const r = await db.prepare(`SELECT DISTINCT country FROM vendors WHERE status='active' AND country IS NOT NULL AND country<>'' ORDER BY country`).all<{ country: string }>();
+  const r = await db.prepare(`SELECT DISTINCT country FROM vendors WHERE status='active' AND approval_status='approved' AND country IS NOT NULL AND country<>'' ORDER BY country`).all<{ country: string }>();
   return r.results.map((x) => x.country);
 }
 
 function filterPanel(base: string, raw0: Record<string, string>, f: F, ctry: string[], hidden: Record<string, string | undefined>, mode: 'products' | 'suppliers') {
   const cb = (name: string, label: string, on: boolean, val = '1') => html`<label class="checkbox"><input type="checkbox" name="${name}" value="${val}" ${on ? raw('checked') : ''}> ${label}</label>`;
   return html`<form class="filters" method="get" action="${base}" data-filters>
-    <div class="row between"><b>Filters</b><button type="button" class="btn btn-ghost btn-sm filter-toggle" data-filter-close>&times;</button></div>
+    <div class="f-head"><span>Filters</span><button type="button" class="icon-btn filter-toggle" data-filter-close aria-label="Close filters">${icon('close')}</button></div>
     ${Object.entries(hidden).filter(([, v]) => v).map(([k, v]) => html`<input type="hidden" name="${k}" value="${v}">`)}
     <h4>Supplier</h4>
     ${cb('ta', 'Trade Assurance', f.ta)}${cb('verified', 'Verified supplier', f.verified)}
@@ -201,14 +203,14 @@ function filterPanel(base: string, raw0: Record<string, string>, f: F, ctry: str
     <select class="input" name="country" aria-label="Country"><option value="">Any</option>${ctry.map((x) => html`<option ${f.country === x ? raw('selected') : ''}>${x}</option>`)}</select>
     ${mode === 'products' ? html`<h4>Price (USD)</h4><div class="range"><input class="input" type="number" min="0" step="any" name="min" placeholder="Min" value="${f.min ? f.min / 100 : ''}"><span>-</span><input class="input" type="number" min="0" step="any" name="max" placeholder="Max" value="${f.max ? f.max / 100 : ''}"></div>
     <h4>Min. order quantity</h4><select class="input" name="moq" aria-label="MOQ"><option value="">Any</option>${[1, 5, 10, 50, 100, 500].map((m) => html`<option value="${m}" ${f.moq === m ? raw('selected') : ''}>≤ ${m}</option>`)}</select>` : ''}
-    <div class="form-actions"><button class="btn btn-primary btn-sm" type="submit">Apply</button><a class="btn btn-sm" href="${href(base, hidden)}">Clear</a></div>
+    <div class="form-actions"><button class="btn btn-primary" type="submit">Show results</button><a class="btn" href="${href(base, hidden)}">Clear</a></div>
   </form>`;
 }
 
 function chipsRow(base: string, params: Record<string, string | undefined>, f: F) {
   const toggle = (key: string, label: string, on: boolean, val = '1') =>
     html`<a class="chip ${on ? 'active' : ''}" href="${href(base, params, { [key]: on ? null : val })}">${label}${on ? html` <span class="chip-x">&times;</span>` : ''}</a>`;
-  return html`<div class="chips" style="margin-bottom:12px">${toggle('ta', 'Trade Assurance', f.ta)}${toggle('instant', 'Instant order', f.instant)}${toggle('moq', 'MOQ ≤ 5', f.moq === 5, '5')}${toggle('verified', 'Verified supplier', f.verified)}${toggle('rating', '4.5+ rating', f.rating >= 4.5, '4.5')}${toggle('custom', 'Customizable', f.custom)}${toggle('years', '5+ yrs', f.years === 5, '5')}</div>`;
+  return html`<div class="chips">${toggle('ta', 'Trade Assurance', f.ta)}${toggle('instant', 'Instant order', f.instant)}${toggle('moq', 'MOQ ≤ 5', f.moq === 5, '5')}${toggle('verified', 'Verified supplier', f.verified)}${toggle('rating', '4.5+ rating', f.rating >= 4.5, '4.5')}${toggle('custom', 'Customizable', f.custom)}${toggle('years', '5+ yrs', f.years === 5, '5')}</div>`;
 }
 
 async function productListing(c: C, opts: { base: string; hidden: Record<string, string | undefined>; catIds?: number[]; head?: SafeHtml; crumbs: SafeHtml; layoutTitle: string; desc?: string }) {
@@ -227,11 +229,11 @@ async function productListing(c: C, opts: { base: string; hidden: Record<string,
   const body = html`<div class="container">${opts.crumbs}${opts.head || ''}
   <div class="listing">
     ${filterPanel(opts.base, q, f, ctry, filterHidden, 'products')}
-    <section>
-      ${chipsRow(opts.base, keep, f)}
+    <section style="min-width:0">
+      <div class="sortbar">${chipsRow(opts.base, keep, f)}
       <div class="result-head"><div><b>${total.toLocaleString('en-US')}</b> product${total === 1 ? '' : 's'}${f.q ? html` for <b>&ldquo;${f.q}&rdquo;</b>` : ''}${active.length ? html` <a class="small" href="${href(opts.base, opts.hidden)}">Clear all filters</a>` : ''}</div>
         <div class="row"><button class="btn btn-sm filter-toggle" type="button" data-filter-toggle>${icon('filter')} Filters</button>
-        <form method="get" action="${opts.base}">${Object.entries(keep).filter(([k, v]) => v && k !== 'sort').map(([k, v]) => html`<input type="hidden" name="${k}" value="${v}">`)}<label class="small muted">Sort by <select class="input" style="width:auto;display:inline-block;min-height:34px;padding:4px 8px" name="sort" data-autosort onchange="this.form.submit()">${sorts.map(([v, l]) => html`<option value="${v}" ${f.sort === v ? raw('selected') : ''}>${l}</option>`)}</select></label></form></div></div>
+        <form method="get" action="${opts.base}">${Object.entries(keep).filter(([k, v]) => v && k !== 'sort').map(([k, v]) => html`<input type="hidden" name="${k}" value="${v}">`)}<label class="small muted">Sort by <select class="input" style="width:auto;display:inline-block;min-height:34px;padding:4px 8px" name="sort" data-autosort onchange="this.form.submit()">${sorts.map(([v, l]) => html`<option value="${v}" ${f.sort === v ? raw('selected') : ''}>${l}</option>`)}</select></label></form></div></div></div>
       ${rows.length ? grid(rows.map((p) => productCard(p, { compare: true })), 'pg4') : emptyState('No products match', f.q ? 'Try different keywords or remove some filters, or post a request for quotation.' : 'Try removing some filters.', { href: '/rfq/new', label: 'Request for quotation' }, 'search')}
       ${pagination({ page, pages, baseUrl: href(opts.base, keep) })}
     </section>
@@ -248,7 +250,7 @@ async function supplierListing(c: C, base: string, hidden: Record<string, string
   if (f.years) { w.push('v.year_established<=?'); p.push(new Date().getFullYear() - f.years); }
   if (f.country) { w.push('v.country=?'); p.push(f.country); }
   const cond = w.length ? ' AND ' + w.join(' AND ') : '';
-  const cnt = await db.prepare(`SELECT COUNT(*) AS n FROM vendors v WHERE v.status='active'${cond}`).bind(...p).first<{ n: number }>();
+  const cnt = await db.prepare(`SELECT COUNT(*) AS n FROM vendors v WHERE v.status='active' AND v.approval_status='approved'${cond}`).bind(...p).first<{ n: number }>();
   const total = cnt?.n || 0, per = 12, pages = Math.max(1, Math.ceil(total / per)), page = Math.min(f.page, pages);
   const order = f.sort === 'new' ? 'v.created_at DESC' : f.sort === 'years' ? 'v.year_established ASC' : 'v.verified DESC, v.rating DESC, v.rating_count DESC';
   const [rs, ctry] = await Promise.all([db.prepare(`${SUPPLIER_SELECT}${cond} ORDER BY ${order} LIMIT ? OFFSET ?`).bind(...p, per, (page - 1) * per).all<SupplierCardData>(), countries(db)]);
@@ -292,7 +294,7 @@ app.get('/c/:slug', async (c) => {
   ]);
   const ids = [cat.id, ...kids.results.map((k) => k.id)];
   const crumbs = breadcrumb([{ label: 'Home', href: '/' }, { label: 'Categories', href: '/categories' }, ...(parent ? [{ label: parent.name, href: `/c/${parent.slug}` }] : []), { label: cat.name }]);
-  const head = html`<h1>${cat.icon || ''} ${cat.name}</h1>${kids.results.length ? html`<div class="subcats">${kids.results.map((k) => html`<a class="chip" href="/c/${k.slug}">${k.name}</a>`)}</div>` : ''}`;
+  const head = html`<div class="page-title"><span class="ci">${categoryIcon(cat.slug)}</span><h1>${cat.name}</h1></div>${kids.results.length ? html`<div class="subcats">${kids.results.map((k) => html`<a class="chip" href="/c/${k.slug}">${k.name}</a>`)}</div>` : ''}`;
   return productListing(c, { base: `/c/${slug}`, hidden: {}, catIds: ids, crumbs, head, layoutTitle: cat.name, desc: `Buy ${cat.name} from verified suppliers on B Luxury.` });
 });
 
@@ -358,8 +360,8 @@ app.get('/p/:id/:slug?', async (c) => {
 
       <div class="ship-box"><div>${icon('truck')} <b>Shipping:</b> calculated at checkout. Est. delivery <b>${fmt(d0)} - ${fmt(d1)}</b></div><div class="muted">Ships from ${[p.vcity, p.vcountry].filter(Boolean).join(', ') || 'supplier'}</div></div>
 
-      <div class="row nowrap" style="gap:10px;flex-wrap:wrap">
-        <form method="post" action="/cart/add" data-variants-form style="flex:1;min-width:140px">${csrfField}<input type="hidden" name="product_id" value="${p.id}"><input type="hidden" name="qty" value="${p.moq}" data-qty-mirror><input type="hidden" name="variants" value="{}"><button class="btn btn-primary btn-lg btn-block" type="submit">Add to cart</button></form>
+      <div class="pd-actions">
+        <form class="fx" method="post" action="/cart/add" data-variants-form>${csrfField}<input type="hidden" name="product_id" value="${p.id}"><input type="hidden" name="qty" value="${p.moq}" data-qty-mirror><input type="hidden" name="variants" value="{}"><button class="btn btn-primary btn-lg btn-block" type="submit">Add to cart</button></form>
         <a class="btn btn-outline btn-lg" style="flex:1;min-width:120px" href="/messages/start?vendor=${p.vendor_id}&amp;product=${p.id}">${icon('msg')} Chat now</a>
         <form method="post" action="/wishlist/toggle">${csrfField}<input type="hidden" name="product_id" value="${p.id}"><input type="hidden" name="redirect" value="${here}"><button class="btn btn-lg" type="submit" aria-label="Add to wishlist">${icon('heart')}</button></form>
         <button class="btn btn-lg" type="button" data-cmp-add="${p.id}" data-title="${p.title}" aria-label="Compare">${icon('scale')}</button>
@@ -388,9 +390,14 @@ app.get('/p/:id/:slug?', async (c) => {
   </section>
 
   ${similar.length ? html`<section class="section">${sectionHead('Similar products')}${grid(similar.map((s) => productCard(s, { compare: true })))}</section>` : ''}
+  </div>
+  <div class="sticky-buy" role="region" aria-label="Quick buy">
+    <div class="sb-price"><small>From</small><b data-unit-price>${usd(firstPrice)}</b></div>
+    <form method="post" action="/cart/add" data-variants-form>${csrfField}<input type="hidden" name="product_id" value="${p.id}"><input type="hidden" name="qty" value="${p.moq}" data-qty-mirror><input type="hidden" name="variants" value="{}"><button class="btn btn-primary" type="submit">${icon('cart')} Add to cart</button></form>
+    <a class="btn btn-outline" href="/messages/start?vendor=${p.vendor_id}&amp;product=${p.id}" aria-label="Chat now">${icon('msg')}</a>
   </div>`;
   void user; void minPrice;
-  return render(c, { title: p.title, body, description: String(p.description || p.title).slice(0, 160) });
+  return render(c, { title: p.title, body, description: String(p.description || p.title).slice(0, 160), bodyClass: 'has-sticky-buy' });
 });
 
 function maskName(n: string) { return n.length <= 2 ? n + '***' : n.slice(0, 1) + '***' + n.slice(-1); }
@@ -439,7 +446,7 @@ const suggestH = async (c: C) => {
   const l = like(q), db = c.env.DB;
   const [pr, su, ca] = await Promise.all([
     db.prepare(`SELECT p.id, p.title, p.slug, (SELECT r2_key FROM product_images i WHERE i.product_id=p.id ORDER BY i.sort, i.id LIMIT 1) AS k FROM products p JOIN vendors v ON v.id=p.vendor_id WHERE ${PRODUCT_VISIBLE} AND p.title LIKE ? ESCAPE '\\' ORDER BY p.sold_count DESC LIMIT 6`).bind(l).all<any>(),
-    db.prepare(`SELECT slug, company_name FROM vendors WHERE status='active' AND company_name LIKE ? ESCAPE '\\' ORDER BY verified DESC LIMIT 3`).bind(l).all<any>(),
+    db.prepare(`SELECT slug, company_name FROM vendors WHERE status='active' AND approval_status='approved' AND company_name LIKE ? ESCAPE '\\' ORDER BY verified DESC LIMIT 3`).bind(l).all<any>(),
     db.prepare(`SELECT slug, name FROM categories WHERE name LIKE ? ESCAPE '\\' LIMIT 3`).bind(l).all<any>(),
   ]);
   const suggestions = [
@@ -457,7 +464,7 @@ app.get('/suggest.json', suggestH); // alias (a catch-all /api/* 404 may shadow 
 const menuH = async (c: C) => {
   const cats = await loadCategories(c.env.DB);
   c.header('Cache-Control', 'public, max-age=300');
-  return c.json({ categories: cats.map((t) => ({ id: t.id, slug: t.slug, name: t.name, children: (t.children || []).map((s) => ({ id: s.id, slug: s.slug, name: s.name })) })) });
+  return c.json({ categories: cats.map((t) => ({ id: t.id, slug: t.slug, name: t.name, icon: categoryIcon(t.slug).value, children: (t.children || []).map((s) => ({ id: s.id, slug: s.slug, name: s.name })) })) });
 };
 app.get('/api/menu', menuH);
 app.get('/menu.json', menuH);
@@ -466,7 +473,7 @@ app.get('/menu.json', menuH);
 const faq = (q: string, a: string, id?: string) => html`<details ${id ? raw(`id="${id}"`) : ''}><summary>${q}</summary><p class="muted" style="margin-top:8px">${a}</p></details>`;
 
 app.get('/help', (c) => {
-  const body = html`<div class="static-hero"><div class="container"><h1>Help Center</h1><p>Answers to common questions about buying, selling, payments and shipping on B Luxury.</p></div></div>
+  const body = html`<div class="static-hero"><div class="container"><span class="eyebrow">Support</span><h1>Help Center</h1><p>Answers to common questions about buying, selling, payments and shipping on B Luxury.</p></div></div>
   <div class="container">
     <div class="grid cols-4" style="margin-bottom:24px">
       <a class="card feature card-hover" href="#ta">${icon('shield')}<h3>Trade Assurance</h3><p class="muted small">How escrow payments protect you.</p></a>
@@ -489,7 +496,7 @@ app.get('/help', (c) => {
 });
 
 app.get('/dropshipping', (c) => {
-  const body = html`<div class="static-hero"><div class="container"><h1>Dropshipping with B Luxury</h1><p>Sell without holding inventory. Pick products from verified suppliers, and they ship directly to your customers.</p><a class="btn btn-lg" style="background:#fff;color:var(--brand);border-color:#fff" href="/search?instant=1">Browse instant-order products</a></div></div>
+  const body = html`<div class="static-hero"><div class="container"><span class="eyebrow">Sell without inventory</span><h1>Dropshipping with B Luxury</h1><p>Sell without holding inventory. Pick products from verified suppliers, and they ship directly to your customers.</p><a class="btn btn-gold btn-lg" href="/search?instant=1">Browse instant-order products</a></div></div>
   <div class="container"><div class="grid cols-3">
     <div class="card feature">${icon('search')}<h3>1. Find products</h3><p class="muted">Filter for instant-order items with low MOQ, ready to ship in days.</p></div>
     <div class="card feature">${icon('cart')}<h3>2. Order per customer</h3><p class="muted">Place small orders with your customer's address as the destination.</p></div>
@@ -503,7 +510,7 @@ app.get('/dropshipping', (c) => {
 app.get('/verified', async (c) => {
   const r = await c.env.DB.prepare(`${SUPPLIER_SELECT} AND v.verified=1 ORDER BY v.rating DESC, v.rating_count DESC LIMIT 6`).all<SupplierCardData>();
   const sup = await withThumbs(c.env.DB, r.results);
-  const body = html`<div class="static-hero"><div class="container"><h1>Verified manufacturers</h1><p>Every verified supplier passes an on-site or document audit of business licence, production capacity and compliance.</p><a class="btn btn-lg" style="background:#fff;color:var(--brand);border-color:#fff" href="/search?verified=1">Shop verified products</a></div></div>
+  const body = html`<div class="static-hero"><div class="container"><span class="eyebrow">Trust &amp; verification</span><h1>Verified manufacturers</h1><p>Every verified supplier passes an on-site or document audit of business licence, production capacity and compliance.</p><a class="btn btn-gold btn-lg" href="/search?verified=1">Shop verified products</a></div></div>
   <div class="container">
     <div class="grid cols-4"><div class="card feature">${icon('check')}<h3>Licence checked</h3><p class="muted small">Business registration validated.</p></div><div class="card feature">${icon('factory')}<h3>Factory reviewed</h3><p class="muted small">Capacity, staff and equipment verified.</p></div><div class="card feature">${icon('star')}<h3>Performance tracked</h3><p class="muted small">On-time rate and response time monitored.</p></div><div class="card feature" id="ta">${icon('shield')}<h3>Trade Assurance</h3><p class="muted small">Escrow protection on every order.</p></div></div>
     <section class="section">${sectionHead('Top verified suppliers', ['/suppliers?verified=1', 'See all'])}${sup.length ? html`<div class="grid cols-3">${sup.map((s) => supplierCard(s))}</div>` : emptyState('No verified suppliers yet', '', { href: '/suppliers', label: 'Browse suppliers' })}</section>

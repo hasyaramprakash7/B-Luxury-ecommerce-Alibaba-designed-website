@@ -5,6 +5,34 @@
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
   var usd = function (c) { return '$' + (c / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
   function csrf() { var i = $('input[name=_csrf]'); return i ? i.value : ''; }
+  function toast(msg, kind) {
+    if (window.blToast) return window.blToast(msg, kind);
+    var box = document.getElementById('toasts');
+    if (!box) { box = document.createElement('div'); box.id = 'toasts'; box.setAttribute('aria-live', 'polite'); box.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:calc(76px + env(safe-area-inset-bottom));z-index:1000;display:grid;gap:8px'; document.body.appendChild(box); }
+    var t = document.createElement('div'); t.className = 'toast' + (kind ? ' ' + kind : ''); t.textContent = msg; box.appendChild(t);
+    setTimeout(function () { t.remove(); }, 3200);
+  }
+
+  /* flash messages become toasts */
+  $$('[data-flash]').forEach(function (el) { toast(el.textContent.trim(), el.getAttribute('data-flash')); el.remove(); });
+
+  /* prevent double submit + show a loading state (qty forms and the live chat form manage themselves) */
+  var locked = new WeakSet();
+  document.addEventListener('submit', function (e) {
+    var f = e.target;
+    if (!f || f.tagName !== 'FORM' || e.defaultPrevented) return;
+    if (f.classList.contains('b-qty-form') || f.hasAttribute('data-form') || f.hasAttribute('data-confirm')) return;
+    if (locked.has(f)) { e.preventDefault(); return; }
+    locked.add(f);
+    setTimeout(function () {
+      var scope = f.hasAttribute('data-checkout') ? document : f;
+      $$('button[type=submit],button:not([type])', scope).forEach(function (b) { if (!b.closest('.b-chat-form')) { b.classList.add('is-loading'); b.setAttribute('aria-busy', 'true'); } });
+    }, 0);
+  });
+  window.addEventListener('pageshow', function () {
+    $$('.is-loading[aria-busy]').forEach(function (b) { b.classList.remove('is-loading'); b.removeAttribute('aria-busy'); });
+    locked = new WeakSet();
+  });
 
   /* localise <time> elements */
   $$('time[datetime]').forEach(function (t) {
@@ -85,6 +113,7 @@
     var syncShip = function () {
       var r = $('input[name=shipping_method]:checked', co); if (!r) return;
       var c = Number(r.getAttribute('data-cost')); ship.textContent = usd(c); total.textContent = usd(sub + c);
+      $$('[data-total-mirror]').forEach(function (m) { m.textContent = usd(sub + c); });
     };
     var syncAddr = function () { var r = $('input[name=address_id]:checked', co); newBox.hidden = !(r && r.value === 'new'); };
     co.addEventListener('change', function () { syncShip(); syncAddr(); });
@@ -92,17 +121,35 @@
   }
 
   /* --------------------------------------------------- address validation */
+  function setMsg(el, msg) {
+    var host = el.closest('.form-row') || el.parentNode, m = host.querySelector('.field-msg');
+    if (!msg) { if (m) m.remove(); return; }
+    if (!m) { m = document.createElement('span'); m.className = 'field-msg'; m.setAttribute('role', 'alert'); host.appendChild(m); }
+    m.textContent = msg;
+  }
   function validateForm(form, scope) {
     var ok = true;
     $$('[data-req]', scope || form).forEach(function (el) {
-      var bad = !el.value.trim();
-      if (!bad && el.hasAttribute('data-phone')) bad = !/^[+0-9()\-\s.]{6,30}$/.test(el.value);
-      el.classList.toggle('invalid', bad);
-      el.setAttribute('aria-invalid', bad ? 'true' : 'false');
-      if (bad) ok = false;
+      var msg = '';
+      if (!el.value.trim()) msg = 'This field is required.';
+      else if (el.hasAttribute('data-phone') && !/^[+0-9()\-\s.]{6,30}$/.test(el.value)) msg = 'Enter a valid phone number.';
+      el.classList.toggle('invalid', !!msg);
+      el.setAttribute('aria-invalid', msg ? 'true' : 'false');
+      setMsg(el, msg);
+      if (msg) ok = false;
     });
     return ok;
   }
+  document.addEventListener('input', function (e) {
+    var el = e.target;
+    if (el.classList && el.classList.contains('invalid') && el.value.trim()) { el.classList.remove('invalid'); el.setAttribute('aria-invalid', 'false'); setMsg(el, ''); }
+  });
+  /* native constraint errors (RFQ, account...) shown inline instead of a browser bubble */
+  document.addEventListener('invalid', function (e) {
+    var el = e.target; if (!el.closest || !el.closest('.b-page form')) return;
+    e.preventDefault(); el.classList.add('invalid'); el.setAttribute('aria-invalid', 'true');
+    setMsg(el, el.validity.valueMissing ? 'This field is required.' : (el.validationMessage || 'Please check this field.'));
+  }, true);
   $$('form[data-validate], form[data-checkout]').forEach(function (form) {
     form.addEventListener('submit', function (e) {
       var scope = form;

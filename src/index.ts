@@ -10,6 +10,7 @@ import seller from './routes/seller';
 import buyer from './routes/buyer';
 import market from './routes/market';
 import store from './routes/store';
+import pwa from './routes/pwa';
 import { handleQueue, handleScheduled } from './queue';
 
 export { CartDO } from './do/cart';
@@ -22,6 +23,7 @@ app.use('*', sessionMiddleware);
 app.get('/health', (c) => c.json({ ok: true, site: c.env.SITE_NAME }));
 
 // Order matters: platform routes first, vendor storefront (/:slug) LAST.
+app.route('/', pwa);
 app.route('/', media);
 app.route('/', auth);
 app.route('/', market);

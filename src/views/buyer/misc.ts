@@ -1,6 +1,7 @@
 // A4: wishlist, messages, RFQ and account views.
 import { html, raw, SafeHtml } from '../../lib/html';
 import { usd } from '../../types';
+import { icon } from '../ui';
 import { csrfField, thumb, when, flash, COUNTRIES } from './shared';
 import { addressFields, addressLine, type AddressRow } from './cart';
 
@@ -14,7 +15,7 @@ export function wishlistPage(rows: any[], csrf: string, msg?: string): SafeHtml 
       <div class="row">
         <form method="post" action="/cart/add">${csrfField(csrf)}<input type="hidden" name="product_id" value="${p.id}"><input type="hidden" name="qty" value="${p.moq}"><input type="hidden" name="variants" value="{}"><button class="btn btn-primary btn-sm">Add to cart</button></form>
         <form method="post" action="/wishlist/toggle">${csrfField(csrf)}<input type="hidden" name="product_id" value="${p.id}"><input type="hidden" name="redirect" value="/wishlist"><button class="btn btn-ghost btn-sm">Remove</button></form>
-      </div></article>`)}</div>` : html`<div class="empty card card-pad"><p>Your wishlist is empty.</p><a class="btn btn-primary" href="/">Browse products</a></div>`}</div>`;
+      </div></article>`)}</div>` : html`<div class="b-empty card">${icon('heart')}<h2>Your wishlist is empty</h2><p class="muted">Tap the heart on any product to save it for later.</p><a class="btn btn-primary" href="/">Browse products</a></div>`}</div>`;
 }
 
 export function inboxPage(rows: any[], msg?: string): SafeHtml {
@@ -22,11 +23,11 @@ export function inboxPage(rows: any[], msg?: string): SafeHtml {
     ${rows.length ? html`<ul class="b-inbox card">${rows.map((r) => html`<li><a href="/messages/${r.id}" class="b-inbox-row">
       ${thumb(r.image_key, '')}<div class="grow"><b>${r.other_name}</b>${r.subject ? html` <span class="muted">- ${r.subject}</span>` : ''}
       <div class="muted small b-clip">${r.last_body ?? 'No messages yet'}</div></div><span class="muted small">${when(r.last_message_at)}</span></a></li>`)}</ul>`
-      : html`<div class="empty card card-pad"><p>No conversations yet. Use "Chat now" on any product or supplier page to start one.</p></div>`}</div>`;
+      : html`<div class="b-empty card">${icon('msg')}<h2>No conversations yet</h2><p class="muted">Use "Chat now" on any product or supplier page to start one.</p><a class="btn btn-primary" href="/suppliers">Find suppliers</a></div>`}</div>`;
 }
 
 export function chatPage(conv: any, msgs: any[], me: { id: number; name: string }, csrf: string, otherName: string, msg?: string, err?: string): SafeHtml {
-  return html`<div class="container b-page"><p class="small"><a href="/messages">&larr; All messages</a></p>
+  return html`<div class="container b-page b-chat-page"><p class="small"><a class="b-back" href="/messages">${icon('chev')}<span>All messages</span></a></p>
     <h1>${otherName}${conv.subject ? html` <span class="muted b-sub-h">${conv.subject}</span>` : ''}</h1>${flash(msg)}${flash(err, 'err')}
     ${conv.product_id ? html`<p class="small">About: <a href="/p/${conv.product_id}">${conv.product_title}</a></p>` : ''}
     <div class="card b-chat" data-chat data-conv="${conv.id}" data-me="${me.id}">
@@ -36,8 +37,8 @@ export function chatPage(conv: any, msgs: any[], me: { id: number; name: string 
       <div class="b-typing small muted" data-typing hidden></div>
       <form method="post" action="/messages/${conv.id}/send" class="b-chat-form" data-form>
         ${csrfField(csrf)}
-        <textarea class="input" name="body" rows="2" maxlength="2000" placeholder="Type your message..." required data-input></textarea>
-        <button class="btn btn-primary" data-send>Send</button>
+        <textarea class="input" name="body" rows="1" maxlength="2000" placeholder="Type your message..." aria-label="Message" required data-input></textarea>
+        <button class="btn btn-primary b-send" data-send aria-label="Send message"><span>Send</span>${icon('arrow')}</button>
       </form>
     </div></div>`;
 }
@@ -46,15 +47,15 @@ export function rfqListPage(open: any[], mine: any[], loggedIn: boolean, msg?: s
   const row = (r: any) => html`<li class="card card-pad b-rfq-row"><div class="grow"><a class="b-line-title" href="/rfq/${r.id}">${r.title}</a>
     <div class="muted small">Qty ${r.quantity} ${r.unit}${r.target_price ? ' - target ' + usd(r.target_price) + '/' + r.unit : ''}${r.ship_to_country ? ' - ship to ' + r.ship_to_country : ''} - ${when(r.created_at)}</div></div>
     <span class="badge ${r.status === 'open' ? 'badge-ok' : ''}">${r.status}</span>${r.quote_count != null ? html`<span class="badge badge-brand">${r.quote_count} quote${r.quote_count === 1 ? '' : 's'}</span>` : ''}</li>`;
-  return html`<div class="container b-page"><div class="between"><h1>Request for Quotation</h1><a class="btn btn-primary" href="/rfq/new">Post a request</a></div>${flash(msg)}
+  return html`<div class="container b-page"><div class="between"><h1>Request for Quotation</h1><a class="btn btn-primary" href="/rfq/new">${icon('plus')}<span>Post a request</span></a></div>${flash(msg)}
     <p class="muted">Tell suppliers what you need and receive competing quotes.</p>
-    ${loggedIn ? html`<h2>My requests</h2>${mine.length ? html`<ul class="b-list">${mine.map(row)}</ul>` : html`<p class="muted">You have not posted any requests yet.</p>`}` : ''}
-    <h2>Open requests from buyers</h2>${open.length ? html`<ul class="b-list">${open.map(row)}</ul>` : html`<p class="muted">No open requests.</p>`}</div>`;
+    ${loggedIn ? html`<h2>My requests</h2>${mine.length ? html`<ul class="b-list">${mine.map(row)}</ul>` : html`<div class="b-empty b-empty-sm card">${icon('rfq')}<p class="muted">You have not posted any requests yet.</p><a class="btn btn-outline btn-sm" href="/rfq/new">Post your first request</a></div>`}` : ''}
+    <h2>Open requests from buyers</h2>${open.length ? html`<ul class="b-list">${open.map(row)}</ul>` : html`<div class="b-empty b-empty-sm card">${icon('rfq')}<p class="muted">No open requests right now.</p></div>`}</div>`;
 }
 
 export function rfqNewPage(cats: any[], csrf: string, v: Record<string, string> = {}, err?: string, shipTo = ''): SafeHtml {
   return html`<div class="container container-narrow b-page"><h1>Post a request for quotation</h1>${flash(err, 'err')}
-    <form method="post" action="/rfq/new" class="card card-pad stack" data-validate>${csrfField(csrf)}
+    <form method="post" action="/rfq/new" class="card card-pad stack b-form" data-validate>${csrfField(csrf)}
       <label class="form-row"><span class="label">What are you looking for? *</span><input class="input" name="title" value="${v.title ?? ''}" maxlength="150" required></label>
       <label class="form-row"><span class="label">Details / specifications</span><textarea class="input" name="description" rows="5" maxlength="4000">${v.description ?? ''}</textarea></label>
       <label class="form-row"><span class="label">Category</span><select class="input" name="category_id"><option value="">Any</option>${cats.map((c) => html`<option value="${c.id}" ${v.category_id === String(c.id) ? raw('selected') : ''}>${c.name}</option>`)}</select></label>
@@ -62,12 +63,12 @@ export function rfqNewPage(cats: any[], csrf: string, v: Record<string, string> 
       <label class="form-row grow"><span class="label">Unit</span><input class="input" name="unit" value="${v.unit ?? 'piece'}" maxlength="30"></label></div>
       <label class="form-row"><span class="label">Target price per unit (USD)</span><input class="input" name="target_price" inputmode="decimal" pattern="[0-9]+(\\.[0-9]{1,2})?" value="${v.target_price ?? ''}" placeholder="optional"></label>
       <label class="form-row"><span class="label">Ship to</span><select class="input" name="ship_to_country"><option value="">Select...</option>${COUNTRIES.map((c) => html`<option ${(v.ship_to_country ?? shipTo) === c ? raw('selected') : ''}>${c}</option>`)}</select></label>
-      <div class="form-actions"><button class="btn btn-primary">Submit request</button> <a class="btn btn-ghost" href="/rfq">Cancel</a></div>
+      <div class="form-actions b-actions"><button class="btn btn-primary">Submit request</button> <a class="btn btn-ghost" href="/rfq">Cancel</a></div>
     </form></div>`;
 }
 
 export function rfqDetailPage(r: any, quotes: any[], isOwner: boolean, csrf: string, msg?: string, err?: string): SafeHtml {
-  return html`<div class="container b-page"><p class="small"><a href="/rfq">&larr; All requests</a></p>
+  return html`<div class="container b-page"><p class="small"><a class="b-back" href="/rfq">${icon('chev')}<span>All requests</span></a></p>
     <h1>${r.title} <span class="badge ${r.status === 'open' ? 'badge-ok' : ''}">${r.status}</span></h1>${flash(msg)}${flash(err, 'err')}
     <section class="card card-pad"><dl class="b-dl">
       <dt>Quantity</dt><dd>${r.quantity} ${r.unit}</dd>
@@ -86,7 +87,7 @@ export function rfqDetailPage(r: any, quotes: any[], isOwner: boolean, csrf: str
         ${q.status === 'sent' && r.status === 'open' ? html`
           <form method="post" action="/rfq/${r.id}/quotes/${q.id}/accept">${csrfField(csrf)}<button class="btn btn-primary btn-sm">Accept quote</button></form>
           <form method="post" action="/rfq/${r.id}/quotes/${q.id}/reject">${csrfField(csrf)}<button class="btn btn-ghost btn-sm">Reject</button></form>` : ''}
-      </div></article>`) : html`<p class="muted">No quotes yet. Suppliers will respond soon.</p>`}`
+      </div></article>`) : html`<div class="b-empty b-empty-sm card">${icon('clock')}<p class="muted">No quotes yet. Suppliers will respond soon.</p></div>`}`
     : html`<p class="muted">${quotes.length} supplier${quotes.length === 1 ? ' has' : 's have'} quoted so far. Suppliers can respond from their seller center.</p>`}</div>`;
 }
 
@@ -113,7 +114,7 @@ export function accountPage(u: any, addrs: AddressRow[], notes: any[], csrf: str
       ${addrs.length ? html`<ul class="b-list">${addrs.map((a) => html`<li class="b-addr-row"><div class="grow">${addressLine(a)} ${a.is_default ? html`<span class="badge badge-ok">Default</span>` : ''}</div>
         <a class="btn btn-sm btn-outline" href="/account?edit=${a.id}#address-form">Edit</a>
         ${a.is_default ? '' : html`<form method="post" action="/account/address/${a.id}/default">${csrfField(csrf)}<button class="btn btn-sm btn-ghost">Make default</button></form>`}
-        <form method="post" action="/account/address/${a.id}/delete" data-confirm="Delete this address?">${csrfField(csrf)}<button class="btn btn-sm btn-ghost">Delete</button></form></li>`)}</ul>` : html`<p class="muted">No saved addresses.</p>`}
+        <form method="post" action="/account/address/${a.id}/delete" data-confirm="Delete this address?">${csrfField(csrf)}<button class="btn btn-sm btn-ghost">Delete</button></form></li>`)}</ul>` : html`<p class="muted">No saved addresses yet. Add one below to check out faster.</p>`}
       <h3 id="address-form">${editing ? 'Edit address' : 'Add a new address'}</h3>
       <form method="post" action="/account/address" data-validate novalidate>${csrfField(csrf)}${editing ? html`<input type="hidden" name="id" value="${editing.id}">` : ''}
         ${addressFields(editing ?? {})}

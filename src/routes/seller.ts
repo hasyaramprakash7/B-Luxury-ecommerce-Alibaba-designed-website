@@ -350,7 +350,7 @@ function readStoreForm(f: FormData) {
   return {
     company_name: str(f, 'company_name', 100), tagline: str(f, 'tagline', 140), description: str(f, 'description', 6000), country: str(f, 'country', 60), city: str(f, 'city', 60),
     year: year >= 1800 && year <= 2100 ? year : null, employees: str(f, 'employees', 20), main_categories: str(f, 'main_categories', 200), business_type: str(f, 'business_type', 40) || 'Manufacturer',
-    revenue: str(f, 'revenue_range', 40), certs: JSON.stringify(certs), theme: isHex(str(f, 'theme_color', 7)) ? str(f, 'theme_color', 7) : '#ff6a00',
+    revenue: str(f, 'revenue_range', 40), certs: JSON.stringify(certs), theme: isHex(str(f, 'theme_color', 7)) ? str(f, 'theme_color', 7) : '#0a5c4c',
   };
 }
 const saveProfile = (c: C, vid: number, s: ReturnType<typeof readStoreForm>) => c.env.DB.prepare(
@@ -394,6 +394,21 @@ app.post('/seller/onboarding/3', async (c) => {
   }
   await createProduct(c, v.id, p.db);
   return c.redirect('/seller?welcome=1', 303);
+});
+
+/* ================= approval: resubmit after rejection ================= */
+app.post('/seller/resubmit', async (c) => {
+  const v = vendorOf(c), db = c.env.DB;
+  if ((v.approval_status ?? 'approved') !== 'rejected') return back(c, '/seller', 'err', 'Only a rejected application can be resubmitted.');
+  await db.prepare("UPDATE vendors SET approval_status='pending' WHERE id=? AND approval_status='rejected'").bind(v.id).run();
+  try {
+    const admins = (await db.prepare('SELECT id FROM users WHERE is_super=1').all<{ id: number }>()).results;
+    for (const a of admins) {
+      await db.prepare('INSERT INTO notifications (user_id, kind, body, link) VALUES (?,?,?,?)')
+        .bind(a.id, 'approval', `${v.company_name} edited its application and resubmitted it for review.`, '/admin/main').run();
+    }
+  } catch { /* notifications are best-effort */ }
+  return back(c, '/seller', 'ok', 'Thanks! Your business was resubmitted and is under review.');
 });
 
 /* ================= analytics ================= */

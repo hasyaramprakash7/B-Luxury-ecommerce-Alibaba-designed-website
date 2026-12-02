@@ -23,7 +23,9 @@ export interface SessionUser {
   username: string;
   role: 'buyer' | 'vendor' | 'admin';
   full_name: string | null;
+  status?: string;
   vendor?: { id: number; slug: string; company_name: string } | null;
+  is_super?: boolean;
 }
 
 export interface Vars {

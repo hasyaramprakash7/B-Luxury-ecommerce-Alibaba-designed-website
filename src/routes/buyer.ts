@@ -6,7 +6,7 @@ import type { AppEnv, AppEvent } from '../types';
 import { layout } from '../views/layout';
 import { requireUser, csrfCheck } from '../lib/session';
 import { hashPassword, verifyPassword, randomToken } from '../lib/auth';
-import { html } from '../lib/html';
+import { html, raw } from '../lib/html';
 import type { CartGroup } from '../do/pricing';
 import { SHIPPING, shippingCost } from '../views/buyer/shared';
 import { cartPage, checkoutPage, addressLine, type AddressRow } from '../views/buyer/cart';
@@ -18,7 +18,7 @@ const app = new Hono<AppEnv>();
 
 /* ------------------------------------------------------------------ helpers */
 const CART_COOKIE = 'bl_cart';
-const HEAD = '<link rel="stylesheet" href="/css/buyer.css">';
+const HEAD = raw('<link rel="stylesheet" href="/css/buyer.css">');
 
 function page(c: C, title: string, body: unknown, status: 200 | 400 | 403 | 404 = 200) {
   return c.html(layout({ title: title + ' | B Luxury', body: body as any, user: c.var.user, csrf: c.var.csrf, chrome: 'market', head: HEAD, scripts: ['/js/buyer.js'] }), status);
@@ -100,7 +100,7 @@ async function pricedGroups(stub: DurableObjectStub | null): Promise<CartGroup[]
 app.get('/cart', async (c) => {
   const groups = await pricedGroups(await getCart(c));
   const msg = c.req.query('msg');
-  return page(c, 'Shopping cart', html`${msg ? html`<div class="container"><div class="alert alert-ok">${msg}</div></div>` : ''}${cartPage(groups, c.var.csrf)}`);
+  return page(c, 'Shopping cart', html`${msg ? html`<div class="container"><div class="alert alert-ok" role="status" data-flash="ok">${msg}</div></div>` : ''}${cartPage(groups, c.var.csrf)}`);
 });
 
 app.get('/api/cart/count', async (c) => {
@@ -119,7 +119,7 @@ app.post('/cart/add', softCsrf, async (c) => {
   const back = safePath(f.redirect, '/cart');
   const fail = (m: string) => (wantsJson(c) ? c.json({ ok: false, error: m }, 400) : c.redirect(withMsg(refererPath(c, '/cart'), 'err', m), 303));
   if (!pid) return fail('Invalid product.');
-  const p = await c.env.DB.prepare(`SELECT p.id, p.moq, p.stock FROM products p JOIN vendors v ON v.id = p.vendor_id WHERE p.id = ? AND p.status = 'active' AND v.status = 'active'`).bind(pid).first<{ id: number; moq: number; stock: number }>();
+  const p = await c.env.DB.prepare(`SELECT p.id, p.moq, p.stock FROM products p JOIN vendors v ON v.id = p.vendor_id WHERE p.id = ? AND p.status = 'active' AND v.status='active' AND v.approval_status='approved'`).bind(pid).first<{ id: number; moq: number; stock: number }>();
   if (!p) return fail('This product is not available.');
   let qty = int(f.qty ?? '1', 1, 1_000_000) ?? p.moq;
   if (qty < p.moq) qty = p.moq;
@@ -419,7 +419,7 @@ app.post('/wishlist/toggle', requireUser, csrfCheck, async (c) => {
 async function ensureConversation(c: C, vendorId: number, productId: number | null, subject: string): Promise<{ id: number } | { error: string }> {
   const user = c.var.user!;
   const db = c.env.DB;
-  const v = await db.prepare("SELECT id, user_id, company_name FROM vendors WHERE id = ? AND status = 'active'").bind(vendorId).first<{ id: number; user_id: number; company_name: string }>();
+  const v = await db.prepare("SELECT id, user_id, company_name FROM vendors WHERE id = ? AND status = 'active' AND approval_status = 'approved'").bind(vendorId).first<{ id: number; user_id: number; company_name: string }>();
   if (!v) return { error: 'Supplier not found.' };
   if (v.user_id === user.id) return { error: 'You cannot message your own store.' };
   let pid: number | null = null;

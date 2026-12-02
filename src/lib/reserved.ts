@@ -2,7 +2,7 @@
 export const RESERVED = new Set([
   'api', 'admin', 'seller', 'login', 'logout', 'signup', 'register', 'account', 'cart', 'checkout', 'orders', 'wishlist',
   'messages', 'rfq', 'search', 'c', 'p', 'categories', 'suppliers', 'compare', 'help', 'dropshipping', 'verified',
-  'media', 'img', 'ws', 'public', 'static', 'assets', 'css', 'js', 'favicon.ico', 'robots.txt', 'sitemap.xml',
+  'media', 'img', 'ws', 'apps', 'manifest', 'sw.js', 'offline', 'icons', 'brand', 'install', 'download', 'public', 'static', 'assets', 'css', 'js', 'favicon.ico', 'robots.txt', 'sitemap.xml',
   'about', 'terms', 'privacy', 'contact', 'sell', 'trade-assurance', 'www', 'app', 'store', 'shop', 'health', 'ai',
 ]);
 
