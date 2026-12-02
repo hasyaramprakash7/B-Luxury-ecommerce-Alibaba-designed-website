@@ -126,6 +126,15 @@
       p.prompt();
       p.userChoice.then(function (r) { if (r && r.outcome === 'accepted') { installed = true; } refresh(); }).catch(function () { refresh(); });
       refresh();
+    } else if (STORE && standalone && !installed && !isIOS && APPS_HOST !== location.host) {
+      // Inside the installed B Luxury app Chrome never offers installs and captures every B Luxury link.
+      // Open this store on the vendor-app address in Chrome itself, where the Install prompt works.
+      var path = '/' + STORE.slug + '/?install=1';
+      if (/android/i.test(ua)) {
+        location.href = 'intent://' + APPS_HOST + path + '#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=' + encodeURIComponent('https://' + APPS_HOST + path) + ';end';
+      } else {
+        w.open('https://' + APPS_HOST + path, '_blank', 'noopener');
+      }
     } else if (!isIOS && !standalone && !waited) {
       // Chrome may fire its install event a moment after load: wait briefly so one tap installs directly
       waited = true;
@@ -138,6 +147,7 @@
     }
   }
   var waited = false;
+  var APPS_HOST = location.host.replace(/^bluxury-ecommerce-website\./, 'bluxury-apps.');
 
   d.addEventListener('click', function (e) {
     var t = e.target.closest && e.target.closest('[data-install],[data-install-app],[data-copy-link]');
