@@ -104,7 +104,7 @@
     if (isIOS) steps = STORE && standalone
       ? ['Open this store in <b>Safari</b>.', 'Tap the <b>Share</b> button ' + SHARE + ' at the bottom of Safari.', 'Tap <b>Add to Home Screen</b>, then <b>Add</b>.', short + ' appears on your home screen with its own logo.']
       : ['Make sure you are in <b>Safari</b> (not inside another app).', 'Tap the <b>Share</b> button ' + SHARE + ' at the bottom of the screen.', 'Scroll down and tap <b>Add to Home Screen</b>.', 'Tap <b>Add</b> (top right). ' + short + ' appears on your home screen.'];
-    else if (STORE && standalone) steps = ['Open the browser menu &#8942; and tap <b>Install app</b>.', short + ' gets its own icon and opens like a normal app.'];
+    else if (STORE && standalone) steps = ['Tap the menu &#8942; at the top right and choose <b>Open in Chrome</b>.', 'In Chrome tap <b>Install</b> on ' + short + ' (or menu &#8942; &rarr; <b>Install app</b>).']; 
     sheet = d.createElement('div');
     sheet.className = 'pwa-sheet-wrap';
     sheet.innerHTML = '<div class="pwa-sheet-bg" data-close></div><div class="pwa-sheet" role="dialog" aria-modal="true" aria-labelledby="pwa-sheet-t">' +
@@ -121,20 +121,23 @@
   function install(app) {
     app = app || APP;
     if (app !== APP) { location.href = APPS[app].target; return; }
-    if (!deferred && STORE && standalone && !installed && !isIOS && !/[?&]install=1/.test(location.search)) {
-      // inside the installed B Luxury app: reload this store's install page, the same flow the Seller/Admin installs use
-      location.href = '/' + STORE.slug + '/?install=1';
-      return;
-    }
     if (deferred) {
       var p = deferred; deferred = null;
       p.prompt();
       p.userChoice.then(function (r) { if (r && r.outcome === 'accepted') { installed = true; } refresh(); }).catch(function () { refresh(); });
       refresh();
+    } else if (!isIOS && !standalone && !waited) {
+      // Chrome may fire its install event a moment after load: wait briefly so one tap installs directly
+      waited = true;
+      var n = 0, t = setInterval(function () {
+        n++;
+        if (deferred || n > 12) { clearInterval(t); waited = false; install(app); }
+      }, 150);
     } else {
       showSheet(app);
     }
   }
+  var waited = false;
 
   d.addEventListener('click', function (e) {
     var t = e.target.closest && e.target.closest('[data-install],[data-install-app],[data-copy-link]');
