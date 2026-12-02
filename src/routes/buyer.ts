@@ -302,15 +302,17 @@ app.get('/orders', requireUser, async (c) => {
   const tab = ORDER_TABS.find((t) => t[0] === c.req.query('tab'))?.[0] ?? 'all';
   const statuses = ORDER_TABS.find((t) => t[0] === tab)![2];
   const db = c.env.DB;
-  const where = statuses ? `AND o.status IN (${statuses.map(() => '?').join(',')})` : '';
+  // a vendor app (/<store>/x/orders) passes ?shop=<slug> so the shopper only sees that store's orders
+  const shop = /^[a-z0-9][a-z0-9-]{0,60}$/.test(c.req.query('shop') ?? '') ? c.req.query('shop')! : '';
+  const where = (statuses ? `AND o.status IN (${statuses.map(() => '?').join(',')})` : '') + (shop ? ' AND v.slug = ?' : '');
   const rows = (await db.prepare(`SELECT o.*, v.slug AS vendor_slug, v.company_name FROM orders o JOIN vendors v ON v.id = o.vendor_id
-      WHERE o.buyer_id = ? ${where} ORDER BY o.id DESC LIMIT 100`).bind(user.id, ...(statuses ?? [])).all<any>()).results;
+      WHERE o.buyer_id = ? ${where} ORDER BY o.id DESC LIMIT 100`).bind(user.id, ...(statuses ?? []), ...(shop ? [shop] : [])).all<any>()).results;
   if (rows.length) {
     const ids = rows.map((r) => r.id);
     const items = (await db.prepare(`SELECT order_id, title, image_key FROM order_items WHERE order_id IN (${ids.map(() => '?').join(',')})`).bind(...ids).all<any>()).results;
     for (const r of rows) r.items = items.filter((i) => i.order_id === r.id);
   }
-  const cnt = (await db.prepare('SELECT status, COUNT(*) AS n FROM orders WHERE buyer_id = ? GROUP BY status').bind(user.id).all<{ status: string; n: number }>()).results;
+  const cnt = (await db.prepare(`SELECT o.status AS status, COUNT(*) AS n FROM orders o JOIN vendors v ON v.id = o.vendor_id WHERE o.buyer_id = ? ${shop ? 'AND v.slug = ?' : ''} GROUP BY o.status`).bind(user.id, ...(shop ? [shop] : [])).all<{ status: string; n: number }>()).results;
   const counts: Record<string, number> = {};
   for (const [k, , st] of ORDER_TABS) counts[k] = cnt.filter((x) => !st || st.includes(x.status)).reduce((a, b) => a + b.n, 0);
   return page(c, 'My orders', ordersPage(rows, tab, counts, c.req.query('msg')));

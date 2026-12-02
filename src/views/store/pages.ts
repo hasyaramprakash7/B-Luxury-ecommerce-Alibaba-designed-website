@@ -65,8 +65,7 @@ function header(c: Ctx, tab: Tab, q = ''): SafeHtml {
     </div>
   </div>
   <div class="container st-navrow">
-    <nav class="st-nav" aria-label="Store"><button class="st-nav-toggle" type="button" aria-expanded="false" data-st-nav>${icon('menu')}<span>Store menu</span></button><div class="st-nav-links">${tabs.map(([k, href, label]) => html`<a href="${href}" class="${k === tab ? 'on' : ''}" ${k === tab ? raw('aria-current="page"') : ''}>${label}</a>`)}</div></nav>
-    <form class="st-search" action="${b}/products" method="get" role="search"><input type="search" name="q" value="${q}" placeholder="Search in this store" aria-label="Search in this store"><button type="submit" aria-label="Search">${icon('search')}</button></form>
+    <nav class="st-nav" aria-label="Store"><div class="st-nav-links">${tabs.map(([k, href, label]) => html`<a href="${href}" class="${k === tab ? 'on' : ''}" ${k === tab ? raw('aria-current="page"') : ''}>${label}</a>`)}</div></nav>
   </div></header>`;
 }
 

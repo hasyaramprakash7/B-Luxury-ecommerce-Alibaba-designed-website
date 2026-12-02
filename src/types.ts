@@ -14,6 +14,7 @@ export interface Env {
   ASSETS: Fetcher;
   SITE_NAME: string;
   ENVIRONMENT: string;
+  CF_VERSION_METADATA?: { id: string; tag?: string; timestamp?: string };
   TURNSTILE_SECRET?: string;
   /** Shared password of the seeded DEMO accounts, shown only to the main admin. Set with: wrangler secret put DEMO_PASSWORD */
   DEMO_PASSWORD?: string;

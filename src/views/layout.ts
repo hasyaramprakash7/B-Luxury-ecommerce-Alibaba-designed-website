@@ -31,20 +31,41 @@ export interface LayoutOpts {
   store?: { slug: string; name: string; logo?: string | null; color?: string | null };
 }
 
-/** The vendor's own header: logo, search, cart with live count, account, install. */
-function storeBar(o: LayoutOpts): string {
-  const s = o.store!, b = '/' + s.slug, u = o.user;
+/** Vendor app chrome (shared by native store pages and re-skinned shared pages). All links stay inside /<slug>/. */
+export function storeBar(o: LayoutOpts): string {
+  const s = o.store!, b = '/' + s.slug, x = b + '/x', u = o.user;
   const mark = s.logo ? `<img src="${esc(s.logo)}" alt="" width="40" height="40">` : `<span class="sb-init">${esc((s.name || '?').charAt(0).toUpperCase())}</span>`;
+  const nm = esc(s.name);
+  const next = encodeURIComponent(b);
   return `<div class="store-top"><div class="container store-top-in">
-  <a class="store-brand" href="${esc(b)}" aria-label="${esc(s.name)} home">${mark}<span>${esc(s.name)}</span></a>
-  <form class="store-search" action="${esc(b)}/products" method="get" role="search"><input type="search" name="q" placeholder="Search ${esc(s.name)}" aria-label="Search this store"><button type="submit" aria-label="Search">${icon('search')}</button></form>
+  <a class="store-brand" href="${esc(b)}" aria-label="${nm} home">${mark}<span>${nm}</span></a>
+  <form class="store-search" action="${esc(b)}/products" method="get" role="search"><input type="search" name="q" placeholder="Search ${nm}" aria-label="Search this store"><button type="submit" aria-label="Search">${icon('search')}</button></form>
   <div class="store-actions">
-    <a class="btn btn-gold btn-sm get-app" href="${esc(b)}" data-install hidden>${icon('install')}<span>Install app</span></a>
-    ${themeToggle()}
+    <a class="btn btn-gold btn-sm get-app web-only" href="${esc(b)}" data-install hidden>${icon('install')}<span>Install app</span></a>
     <a class="hact keep" href="${esc(b)}/cart" aria-label="Cart">${icon('cart')}<span class="lbl">Cart</span><span class="count" data-cart-count hidden></span></a>
-    ${u ? `<a class="hact keep" href="/account" aria-label="Account"><span class="avatar">${esc((u.full_name || u.username || '?').charAt(0).toUpperCase())}</span><span class="lbl">Account</span></a>` : `<a class="hact keep" href="/login?next=${encodeURIComponent(b)}" aria-label="Sign in">${icon('user')}<span class="lbl">Sign in</span></a>`}
+    ${u ? `<a class="hact st-acct" href="${esc(x)}/account" aria-label="Account"><span class="avatar">${esc((u.full_name || u.username || '?').charAt(0).toUpperCase())}</span><span class="lbl">Account</span></a>` : `<a class="hact st-acct" href="${esc(x)}/login?next=${next}" aria-label="Sign in">${icon('user')}<span class="lbl">Sign in</span></a>`}
+    <button class="hact keep st-menu" type="button" aria-label="Open menu" data-drawer-open>${icon('menu')}<span class="lbl">Menu</span></button>
   </div>
-</div></div>`;
+</div></div>
+<div class="drawer-bg" data-drawer-close></div>
+<aside class="drawer sheet" data-drawer aria-label="Menu" role="dialog">
+  <div class="sheet-grab" aria-hidden="true"></div>
+  <div class="row between" style="margin-bottom:8px"><a class="store-brand st-dk" href="${esc(b)}">${mark}<span>${nm}</span></a><button class="icon-btn" type="button" data-drawer-close aria-label="Close menu">${icon('close')}</button></div>
+  ${u ? `<div class="small muted" style="margin:4px 0 8px">Signed in as <b>${esc(u.username)}</b></div>` : `<div class="row" style="margin:8px 0"><a class="btn btn-primary" href="${esc(x)}/login?next=${next}">Sign in</a><a class="btn btn-outline" href="${esc(x)}/signup?next=${next}">Create account</a></div>`}
+  <div class="sheet-list">
+    <a href="${esc(b)}">${icon('home')} Home</a><a href="${esc(b)}/products">${icon('grid')} All products</a><a href="${esc(b)}/custom">${icon('sparkle')} Customized service</a>
+    <a href="${esc(b)}/profile">${icon('store')} Company profile</a><a href="${esc(b)}/reviews">${icon('check')} Reviews</a><a href="${esc(b)}/contact">${icon('msg')} Contact</a>
+    <a href="${esc(b)}/cart">${icon('cart')} Cart</a><a href="${esc(x)}/orders">${icon('orders')} My orders</a><a href="${esc(x)}/messages">${icon('inbox')} Messages</a><a href="${esc(x)}/wishlist">${icon('heart')} Wishlist</a><a href="${esc(x)}/account">${icon('user')} My account</a>
+    <a class="web-only" href="${esc(b)}" data-install>${icon('install')} Install app</a>
+  </div>
+  <div class="sheet-foot">${themeToggle('tt-wide')}<span class="small muted">Theme</span></div>
+  ${u ? `<form method="post" action="${esc(x)}/logout"><input type="hidden" name="_csrf" value="${esc(o.csrf || '')}"><button class="btn btn-block" style="margin-top:12px" type="submit">Sign out</button></form>` : ''}
+</aside>`;
+}
+export function storeFooter(o: LayoutOpts): string {
+  const s = o.store!, b = '/' + s.slug, x = b + '/x';
+  return `<footer class="footer footer-slim"><div class="container footer-bottom" style="border:0;margin:0;padding:0"><span>&copy; ${esc(s.name)}</span><span><a href="${esc(b)}/contact">Contact</a><span class="web-only"> &middot; Powered by <a href="/?home">B Luxury</a></span></span></div></footer>
+<nav class="bottomnav store-tabs" aria-label="Store"><a href="${esc(b)}" data-nav="home">${icon('home')}<span>Home</span></a><a href="${esc(b)}/products" data-nav="products">${icon('grid')}<span>Products</span></a><a href="${esc(b)}/cart" data-nav="cart">${icon('cart')}<span>Cart</span><span class="count" data-cart-count hidden></span></a><a href="${esc(x)}/orders" data-nav="orders">${icon('orders')}<span>Orders</span></a><a href="${esc(x)}/account" data-nav="account">${icon('user')}<span>Account</span></a></nav>`;
 }
 
 const str = (v: SafeHtml | string | undefined) => (v instanceof SafeHtml ? v.value : v == null ? '' : esc(v));
@@ -154,7 +175,7 @@ function marketFooter(): SafeHtml {
 
 const SELLER_NAV: [string, string, string, string][] = [
   ['dashboard', '/seller', 'Dashboard', 'dash'], ['products', '/seller/products', 'Products', 'box'], ['orders', '/seller/orders', 'Orders', 'truck'],
-  ['rfq', '/seller/rfq', 'RFQ', 'rfq'], ['inquiries', '/seller/inquiries', 'Inquiries', 'inbox'], ['store', '/seller/store', 'Store', 'store'], ['analytics', '/seller/analytics', 'Analytics', 'chart'],
+  ['rfq', '/seller/rfq', 'RFQ', 'rfq'], ['inquiries', '/seller/inquiries', 'Inquiries', 'inbox'], ['store', '/seller/store', 'Store', 'store'], ['analytics', '/seller/analytics', 'Analytics', 'chart'], ['app', '/seller/app', 'My app', 'install'],
 ];
 /** [key, href, label, icon, superOnly] */
 const ADMIN_NAV: [string, string, string, string, boolean][] = [
@@ -183,7 +204,7 @@ function sellerChrome(o: LayoutOpts, body: string, app: 'seller' | 'admin' | 'sh
 <div class="seller-shell"><aside class="seller-side"><nav class="seller-nav" aria-label="${label}">${nav}${install}</nav></aside><main class="seller-main" id="main">${body}</main></div>`;
 }
 
-const THEME_BOOT = `(function(){try{var t=localStorage.getItem('bl_theme');if(t==='dark'||t==='light')document.documentElement.setAttribute('data-theme',t)}catch(e){}})()`;
+const THEME_BOOT = `(function(){try{var t=localStorage.getItem('bl_theme');if(t==='dark'||t==='light')document.documentElement.setAttribute('data-theme',t)}catch(e){}try{if((window.matchMedia&&matchMedia('(display-mode: standalone)').matches)||navigator.standalone)document.documentElement.classList.add('is-app')}catch(e){}})()`;
 
 export function layout(o: LayoutOpts): string {
   const chrome = o.chrome || 'market';
@@ -194,13 +215,12 @@ export function layout(o: LayoutOpts): string {
   const title = o.store ? o.title.replace(/s*[|—-]s*B Luxurys*$/, '') : o.title.includes('B Luxury') ? o.title : o.title + ' | B Luxury';
   let inner: string;
   if (chrome === 'market') {
-    inner = String(marketHeader(o)) + `<main id="main">${body}</main>` + String(marketFooter());
+    inner = '<!--bl:hdr-->' + String(marketHeader(o)) + '<!--/bl:hdr--><main id="main">' + body + '</main><!--bl:ftr-->' + String(marketFooter()) + '<!--/bl:ftr-->';
   } else if (chrome === 'seller') {
     inner = sellerChrome(o, body, app);
   } else if (chrome === 'store') {
     inner = o.store
-      ? `${storeBar(o)}<main id="main">${body}</main>
-<footer class="footer footer-slim"><div class="container footer-bottom" style="border:0;margin:0;padding:0"><span>&copy; ${esc(o.store.name)}</span><span><a href="/${esc(o.store.slug)}/contact">Contact</a> &middot; Powered by <a href="/">B Luxury</a></span></div></footer>`
+      ? `${storeBar(o)}<main id="main">${body}</main>${storeFooter(o)}`
       : `<div class="store-bar"><div class="container"><span>${String(logo())}</span><span class="store-bar-links"><a href="/">Marketplace</a> &middot; <a href="/rfq/new">RFQ</a> &middot; ${o.user ? `<a href="/account">${esc(o.user.username)}</a>` : '<a href="/login">Sign in</a>'}</span></div></div><main id="main">${body}</main>
 <footer class="footer footer-slim"><div class="container footer-bottom" style="border:0;margin:0;padding:0"><span>Powered by <a href="/">B Luxury</a> &middot; Protected by Trade Assurance</span><span><a href="/help">Help</a> &middot; <a href="/apps">Get the app</a></span></div></footer>`;
   } else {

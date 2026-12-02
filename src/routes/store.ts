@@ -10,6 +10,9 @@ import { layout } from '../views/layout';
 import { cartPage } from '../views/buyer/cart';
 import { cartGroupsFor } from './buyer';
 import { productPage } from './market';
+import { getRoot } from '../lib/root';
+import { skinLinks, skinPath, authArt, authBrand } from '../lib/storeskin';
+import { storeBar, storeFooter } from '../views/layout';
 import {
   accent, customAccent,
   homePage, productsPage, profilePage, customPage, contactPage, reviewsPage, unavailablePage,
@@ -58,12 +61,12 @@ async function resolve(c: C, next: Next) {
   c.header('Cache-Control', 'private, no-cache');
   await next();
   const pv = PREVIEW.get(c.req.raw);
-  if (pv && (c.res.headers.get('content-type') || '').includes('text/html')) {
-    const text = await c.res.text();
+  if ((c.res.headers.get('content-type') || '').includes('text/html') && !new URL(c.req.url).pathname.includes('/x/')) {
+    let text = skinLinks(await c.res.text(), v.slug);
     const headers = new Headers(c.res.headers);
-    headers.set('X-Robots-Tag', 'noindex, nofollow');
     headers.delete('content-length');
-    c.res = new Response(text.replace(/<body[^>]*>/, (m) => m + previewBannerHtml(pv)), { status: c.res.status, headers });
+    if (pv) { headers.set('X-Robots-Tag', 'noindex, nofollow'); text = text.replace(/<body[^>]*>/, (m) => m + previewBannerHtml(pv)); }
+    c.res = new Response(text, { status: c.res.status, headers });
   }
 }
 const ctx = (c: C) => CTX.get(c.req.raw)!;
@@ -167,6 +170,51 @@ app.get('/:slug/cart', async (c) => {
     head: raw('<link rel="stylesheet" href="/css/store.css"><link rel="stylesheet" href="/css/buyer.css">'), scripts: ['/js/seller.js', '/js/buyer.js'],
   }));
 });
+
+/* ---- shared pages (login, account, orders, checkout, messages...) rendered INSIDE the vendor app: /<slug>/x/<page> ---- */
+app.all('/:slug/x/*', async (c) => {
+  const x = CTX.get(c.req.raw); if (!x) return c.notFound();
+  const root = getRoot(); if (!root) return c.notFound();
+  const v = x.v, slug = v.slug, u = new URL(c.req.url);
+  const target = u.pathname.slice(('/' + slug + '/x').length) || '/';
+  if (/^\/(seller|admin|api)(\/|$)/.test(target)) return c.notFound();
+  let search = u.search;
+  if (c.req.method === 'GET' && (target === '/login' || target === '/signup') && !u.searchParams.get('next')) search = (search ? search + '&' : '?') + 'next=' + encodeURIComponent('/' + slug);
+  if (c.req.method === 'GET' && target === '/orders') search = (search ? search + '&' : '?') + 'shop=' + slug;
+  const headers = new Headers(c.req.raw.headers);
+  const init: RequestInit = { method: c.req.method, headers, redirect: 'manual' };
+  if (c.req.method !== 'GET' && c.req.method !== 'HEAD') init.body = await c.req.raw.arrayBuffer();
+  const res = await root.fetch(new Request(u.origin + target + search, init), c.env, c.executionCtx);
+  const out = new Headers(res.headers);
+  out.set('Cache-Control', 'no-store');
+  out.set('X-Robots-Tag', 'noindex, nofollow');
+  if (res.status >= 300 && res.status < 400) {
+    const loc = out.get('location');
+    if (loc) { try { const lu = new URL(loc, u.origin); if (lu.origin === u.origin) out.set('location', skinPath(lu.pathname, slug) + lu.search + lu.hash); } catch { /* keep */ } }
+    return new Response(null, { status: res.status, headers: out });
+  }
+  if (!(out.get('content-type') || '').includes('text/html')) return new Response(res.body, { status: res.status, headers: out });
+  out.delete('content-length');
+  const store = { slug, name: v.company_name, logo: v.logo_key ? imgUrl(v.logo_key) : null };
+  const o = { title: '', body: '', user: x.user, csrf: x.csrf, store };
+  let h = skinLinks(await res.text(), slug).replace(/B Luxury/g, () => esc(v.company_name));
+  h = h.replace(/<!--bl:hdr-->[\s\S]*?<!--\/bl:hdr-->/, () => storeBar(o)).replace(/<!--bl:ftr-->[\s\S]*?<!--\/bl:ftr-->/, () => storeFooter(o));
+  const icon = store.logo || `/${slug}/icon.svg`;
+  h = h.replace(/<link rel="manifest"[^>]*>/, `<link rel="manifest" href="/${slug}/manifest.webmanifest">`)
+    .replace(/<link rel="icon"[^>]*>/, `<link rel="icon" href="${esc(icon)}">`).replace(/<link rel="apple-touch-icon"[^>]*>/, `<link rel="apple-touch-icon" href="${esc(icon)}">`)
+    .replace(/<title>([^<]*)<\/title>/, (_m, t) => `<title>${String(t).replace(/\s*[|—-]\s*B Luxury\s*$/, '')}</title>`)
+    .replace(/data-app="[a-z]+"/, `data-app="store" data-store="${esc(slug)}" data-store-name="${esc(v.company_name)}"`)
+    .replace('</head>', `${customAccent(v) ? `<style>:root,:root[data-theme=dark]{--brand:${customAccent(v)};--brand-600:${customAccent(v)}}</style>` : ''}</head>`);
+  if (h.includes('auth-split')) {
+    h = h.replace(/<aside class="auth-art"[\s\S]*?<\/aside>/, () => authArt(store)).replace(/<a class="auth-brand"[\s\S]*?<\/a>/, () => authBrand(store));
+    const alt = target === '/signup'
+      ? `Already have an account? <a href="/${slug}/x/login?next=${encodeURIComponent('/' + slug)}">Sign in</a>`
+      : `New to ${esc(v.company_name)}? <a href="/${slug}/x/signup?next=${encodeURIComponent('/' + slug)}">Create an account</a>`;
+    h = h.replace(/<p class="auth-alt">[\s\S]*?<\/p>/, () => `<p class="auth-alt">${alt}</p>`);
+  }
+  return new Response(h, { status: res.status, headers: out });
+});
+
 
 app.get('/:slug/profile', (c) => { const x = CTX.get(c.req.raw); return x ? c.html(profilePage(x)) : c.notFound(); });
 app.get('/:slug/contact', (c) => { const x = CTX.get(c.req.raw); return x ? c.html(contactPage(x)) : c.notFound(); });

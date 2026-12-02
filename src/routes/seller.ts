@@ -3,6 +3,9 @@ import type { Context } from 'hono';
 import type { AppEnv } from '../types';
 import { requireRole, csrfCheck } from '../lib/session';
 import { slugify } from '../lib/reserved';
+import { raw } from '../lib/html';
+import { icon } from '../views/ui';
+import { qrSvg } from '../views/seller/qr';
 import {
   sellerPage, type VendorRow, safeKey, isHex, parseJson, html,
 } from '../views/seller/ui';
@@ -55,6 +58,62 @@ const page = (c: C, active: string, title: string, body: ReturnType<typeof html>
 const back = (c: C, path: string, kind: 'ok' | 'err', msg: string) => c.redirect(`${path}${path.includes('?') ? '&' : '?'}${kind}=${encodeURIComponent(msg)}`, 303);
 
 const getCats = async (c: C) => (await c.env.DB.prepare('SELECT id, name, parent_id FROM categories ORDER BY COALESCE(parent_id,0), sort, name').all<Cat>()).results;
+
+
+/* ================= My app: install QR + Android package kit ================= */
+const pkgId = (slug: string) => 'com.bluxury.' + (/^[a-z]/.test(slug) ? slug : 's' + slug).replace(/[^a-z0-9]+/g, '_').replace(/_+$/, '');
+function twaConfig(c: C) {
+  const v = vendorOf(c) as VendorRow & { logo_key?: string | null; theme_color?: string | null }, o = origin(c);
+  const ext = (v.logo_key || '').split('.').pop()?.toLowerCase();
+  const icon = v.logo_key && ext === 'png' ? o + '/media/' + v.logo_key : o + '/icons/shopper-512.png';
+  const theme = isHex(v.theme_color) && v.theme_color.toLowerCase() !== '#ff6a00' ? v.theme_color : '#0a5c4c';
+  return {
+    cfg: {
+      packageId: pkgId(v.slug), host: new URL(o).host, name: v.company_name, launcherName: v.company_name.slice(0, 12),
+      display: 'standalone', themeColor: theme, themeColorDark: theme, navigationColor: theme, navigationColorDark: theme, backgroundColor: '#ffffff',
+      enableNotifications: false, startUrl: `/${v.slug}/`, iconUrl: icon, maskableIconUrl: icon, webManifestUrl: `${o}/${v.slug}/manifest.webmanifest`,
+      appVersion: '1.0.0', appVersionCode: 1, signingKey: { path: './android.keystore', alias: 'android' }, fallbackType: 'customtabs',
+      minSdkVersion: 21, orientation: 'default', isChromeOSOnly: false, isMetaQuest: false, fullScopeUrl: `${o}/${v.slug}/`,
+    },
+    v, o, pngLogo: !!(v.logo_key && ext === 'png'),
+  };
+}
+app.get('/seller/app/twa-manifest.json', (c) => {
+  const { cfg } = twaConfig(c);
+  return new Response(JSON.stringify(cfg, null, 2), { headers: { 'Content-Type': 'application/json', 'Content-Disposition': `attachment; filename="twa-manifest.json"`, 'Cache-Control': 'no-store' } });
+});
+app.get('/seller/app', (c) => {
+  const { cfg, v, o, pngLogo } = twaConfig(c);
+  const link = `${o}/${v.slug}`;
+  const pwab = 'https://www.pwabuilder.com/reportcard?site=' + encodeURIComponent(link);
+  const body = html`<div class="s-head"><h1>My app</h1><p class="muted">Your store is its own installable app, with your logo, only your products, its own cart and its own menu. Shoppers never see the B Luxury marketplace inside it.</p></div>
+  <div class="s-grid2">
+    <section class="card card-pad"><h2>1. Share the app link</h2>
+      <p>Open this link on a phone and tap <b>Install app</b> (Android/Chrome) or <b>Share &rarr; Add to Home Screen</b> (iPhone).</p>
+      <div class="s-copy"><input class="input" readonly value="${link}" aria-label="App link"><button class="btn btn-primary" type="button" data-copy-link="${link}">Copy</button></div>
+      <div class="s-qr">${raw(qrSvg(link, 190))}<p class="small muted">Scan to open your store app.</p></div>
+      <div class="row"><a class="btn btn-outline" target="_blank" rel="noopener" href="/${v.slug}">Open my store</a></div>
+    </section>
+    <section class="card card-pad"><h2>2. Android package (.aab / .apk) for Google Play</h2>
+      <p>Wrap your store app as a real Android app (Trusted Web Activity). Use either method:</p>
+      <ol class="small">
+        <li><b>Easiest:</b> press <i>Create Android package</i>. PWABuilder opens with your store link filled in; choose <b>Android</b> &rarr; <b>Google Play (.aab)</b> and download the signed package.</li>
+        <li><b>Command line (Bubblewrap):</b> download the config below, then run
+          <pre class="s-pre">npm i -g @bubblewrap/cli
+bubblewrap init --manifest=${cfg.webManifestUrl}
+bubblewrap build</pre>
+          This produces <code>app-release-bundle.aab</code> (Play Store) and <code>app-release-signed.apk</code> (direct install).</li>
+      </ol>
+      <div class="row"><a class="btn btn-gold" target="_blank" rel="noopener" href="${pwab}">${icon('install')} Create Android package</a><a class="btn btn-outline" href="/seller/app/twa-manifest.json" download>Download config (twa-manifest.json)</a></div>
+      <p class="small muted" style="margin-top:10px">Package id: <code>${cfg.packageId}</code>. ${pngLogo ? '' : raw('Play Store needs a 512x512 PNG icon: upload your logo as PNG in <a href="/seller/store">Store</a> (until then the B Luxury icon is used in the config).')}</p>
+    </section>
+    <section class="card card-pad"><h2>3. Updates are automatic</h2>
+      <p>The Android app and the installed web app both load your live store, so new products, price changes and every B Luxury improvement appear without rebuilding. When a new version of the platform is released, shoppers see an <b>Update</b> button inside your app.</p>
+      <p class="small muted">You only rebuild the .aab if you change the app name, icon or colour.</p>
+    </section>
+  </div>`;
+  return page(c, 'app', 'My app', body);
+});
 
 /* ================= dashboard ================= */
 app.get('/seller', async (c) => {

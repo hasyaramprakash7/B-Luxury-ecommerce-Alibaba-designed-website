@@ -12,6 +12,7 @@ import market from './routes/market';
 import store from './routes/store';
 import pwa from './routes/pwa';
 import { handleQueue, handleScheduled } from './queue';
+import { setRoot } from './lib/root';
 
 export { CartDO } from './do/cart';
 export { ChatRoomDO } from './do/chat';
@@ -32,6 +33,7 @@ app.route('/', api);
 app.route('/', admin);
 app.route('/', seller);
 app.route('/', store);
+setRoot(app);
 
 app.notFound(async (c) => {
   // static assets (css/js/img) are served by the ASSETS binding

@@ -180,8 +180,22 @@
     if (p === '/seller' || p.indexOf('/seller') === 0) return '/seller';
     return '/';
   }
+  var updateBar;
   function showUpdate(reg) {
-    toast('New version available', { action: 'Refresh', ms: 0, onAction: function () { reg.waiting && reg.waiting.postMessage('SKIP_WAITING'); } });
+    if (updateBar) return;
+    var name = (STORE && STORE.name) || (APPS[APP] && APPS[APP].name) || 'the app';
+    updateBar = d.createElement('div');
+    updateBar.className = 'pwa-update'; updateBar.setAttribute('role', 'status');
+    var t = d.createElement('span'); t.innerHTML = '<b>New version available</b><br><small>Update ' + name.replace(/[<>&]/g, '') + ' to get the latest features.</small>';
+    var b = d.createElement('button'); b.type = 'button'; b.className = 'btn btn-gold btn-sm'; b.textContent = 'Update';
+    b.addEventListener('click', function () {
+      b.disabled = true; b.textContent = 'Updating…';
+      var go = function () { reg.waiting ? reg.waiting.postMessage('SKIP_WAITING') : location.reload(); setTimeout(function () { location.reload(); }, 1500); };
+      if (w.caches && caches.keys) caches.keys().then(function (ks) { return Promise.all(ks.filter(function (k) { return k.indexOf('bl-pages') === 0; }).map(function (k) { return caches.delete(k); })); }).then(go, go); else go();
+    });
+    var x = d.createElement('button'); x.type = 'button'; x.className = 'pwa-banner-x'; x.setAttribute('aria-label', 'Later'); x.innerHTML = '&times;';
+    x.addEventListener('click', function () { updateBar.remove(); updateBar = null; });
+    updateBar.appendChild(t); updateBar.appendChild(b); updateBar.appendChild(x); d.body.appendChild(updateBar);
   }
   if ('serviceWorker' in nav) {
     var reloading = false;
@@ -193,6 +207,8 @@
     var reg = function () {
       nav.serviceWorker.register('/sw.js', { scope: swScope() }).then(function (r) {
         if (r.waiting && nav.serviceWorker.controller) showUpdate(r);
+        d.addEventListener('visibilitychange', function () { if (d.visibilityState === 'visible') r.update().catch(function () {}); });
+        setInterval(function () { r.update().catch(function () {}); }, 30 * 60 * 1000);
         r.addEventListener('updatefound', function () {
           var n = r.installing;
           n && n.addEventListener('statechange', function () {

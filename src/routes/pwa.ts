@@ -106,7 +106,9 @@ async function asset(env: AppEnv['Bindings'], reqUrl: string, path: string): Pro
 app.get('/sw.js', async (c) => {
   const r = await asset(c.env, c.req.url, '/sw.js');
   if (!r.ok) return new Response('// service worker unavailable', { status: 404, headers: { 'Content-Type': 'application/javascript' } });
-  return new Response(await r.text(), {
+  return new Response((await r.text()) + `
+// build: ${c.env.CF_VERSION_METADATA?.id ?? 'dev'}
+`, {
     headers: {
       'Content-Type': 'application/javascript; charset=utf-8',
       'Service-Worker-Allowed': '/',

@@ -1,5 +1,5 @@
 /* B Luxury service worker (shopper / seller / admin apps share this file). */
-const VERSION = 'v2-1';
+const VERSION = 'v3-0';
 const STATIC = 'bl-static-' + VERSION;
 const PAGES = 'bl-pages-' + VERSION;
 const MEDIA = 'bl-media-' + VERSION;
@@ -15,7 +15,7 @@ const BYPASS = /^\/(api|ws)(\/|$)/;
 self.addEventListener('install', (e) => {
   e.waitUntil(
     caches.open(STATIC).then((c) => Promise.all(PRECACHE.map((u) => c.add(new Request(u, { cache: 'reload' })).catch(() => {}))))
-      .then(() => self.skipWaiting())
+      // no skipWaiting: the page shows an "Update" button and asks the worker to take over (SKIP_WAITING)
   );
 });
 
