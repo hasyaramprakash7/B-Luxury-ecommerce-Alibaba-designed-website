@@ -97,6 +97,9 @@ async function pricedGroups(stub: DurableObjectStub | null): Promise<CartGroup[]
   return stub ? (await call<{ groups: CartGroup[] }>(stub, '/priced')).groups : [];
 }
 
+/** A vendor app (/<store>/x/...) passes ?shop=<slug> so lists only show that store's data. */
+const shopOf = (c: C) => (/^[a-z0-9][a-z0-9-]{0,60}$/.test(c.req.query('shop') ?? '') ? c.req.query('shop')! : '');
+
 /** Where to return after a cart action: the vendor's own cart when the shopper came from one (/<store>/cart). */
 function cartBack(c: C): string {
   const r = refererPath(c, '/cart');
@@ -406,7 +409,7 @@ app.get('/wishlist', requireUser, async (c) => {
   const rows = (await c.env.DB.prepare(`SELECT p.id, p.title, p.base_price, p.moq, p.unit, v.slug AS vendor_slug, v.company_name,
       (SELECT r2_key FROM product_images i WHERE i.product_id = p.id ORDER BY i.sort, i.id LIMIT 1) AS image_key
       FROM wishlist w JOIN products p ON p.id = w.product_id JOIN vendors v ON v.id = p.vendor_id
-      WHERE w.user_id = ? AND p.status = 'active' ORDER BY w.created_at DESC`).bind(c.var.user!.id).all<any>()).results;
+      WHERE w.user_id = ?1 AND p.status = 'active' AND (?2 = '' OR v.slug = ?2) ORDER BY w.created_at DESC`).bind(c.var.user!.id, shopOf(c)).all<any>()).results;
   return page(c, 'Wishlist', wishlistPage(rows, c.var.csrf, c.req.query('msg')));
 });
 
@@ -497,7 +500,7 @@ app.get('/messages', requireUser, async (c) => {
       COALESCE(bu.full_name, bu.username) AS buyer_name,
       (SELECT body FROM messages m WHERE m.conversation_id = c.id ORDER BY m.id DESC LIMIT 1) AS last_body
       FROM conversations c JOIN vendors v ON v.id = c.vendor_id JOIN users bu ON bu.id = c.buyer_id
-      WHERE c.buyer_id = ?1 OR v.user_id = ?1 ORDER BY c.last_message_at DESC, c.id DESC LIMIT 100`).bind(u.id).all<any>()).results;
+      WHERE (c.buyer_id = ?1 OR v.user_id = ?1) AND (?2 = '' OR v.slug = ?2) ORDER BY c.last_message_at DESC, c.id DESC LIMIT 100`).bind(u.id, shopOf(c)).all<any>()).results;
   for (const r of rows) r.other_name = r.vendor_user === u.id ? r.buyer_name : r.company_name;
   return page(c, 'Messages', inboxPage(rows, c.req.query('msg')));
 });

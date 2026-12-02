@@ -4,7 +4,7 @@ import type { Context, Next } from 'hono';
 import type { AppEnv } from '../types';
 import { RESERVED } from '../lib/reserved';
 import { pendingStorePage, previewBannerHtml } from '../views/admin/banner';
-import { PRODUCT_CARD_SELECT, imgUrl, type ProductCardData } from '../views/ui';
+import { PRODUCT_CARD_SELECT, imgUrl, categoryIcon, type ProductCardData } from '../views/ui';
 import { html, raw, esc } from '../lib/html';
 import { layout } from '../views/layout';
 import { cartPage } from '../views/buyer/cart';
@@ -15,7 +15,7 @@ import { skinLinks, skinPath, authArt, authBrand } from '../lib/storeskin';
 import { storeBar, storeFooter } from '../views/layout';
 import {
   accent, customAccent,
-  homePage, productsPage, profilePage, customPage, contactPage, reviewsPage, unavailablePage,
+  shell, homePage, productsPage, profilePage, customPage, contactPage, reviewsPage, unavailablePage,
   type Ctx, type StoreVendor, type CatCount, type ReviewRow,
 } from '../views/store/pages';
 
@@ -181,7 +181,7 @@ app.all('/:slug/x/*', async (c) => {
   if (/^\/(seller|admin|api)(\/|$)/.test(target)) return c.notFound();
   let search = u.search;
   if (c.req.method === 'GET' && (target === '/login' || target === '/signup') && !u.searchParams.get('next')) search = (search ? search + '&' : '?') + 'next=' + encodeURIComponent('/' + slug);
-  if (c.req.method === 'GET' && target === '/orders') search = (search ? search + '&' : '?') + 'shop=' + slug;
+  if (c.req.method === 'GET' && ['/orders', '/messages', '/wishlist'].includes(target)) search = (search ? search + '&' : '?') + 'shop=' + slug;
   const headers = new Headers(c.req.raw.headers);
   const init: RequestInit = { method: c.req.method, headers, redirect: 'manual' };
   if (c.req.method !== 'GET' && c.req.method !== 'HEAD') init.body = await c.req.raw.arrayBuffer();
@@ -217,6 +217,13 @@ app.all('/:slug/x/*', async (c) => {
 });
 
 
+app.get('/:slug/categories', (c) => {
+  const x = CTX.get(c.req.raw); if (!x) return c.notFound();
+  const b = '/' + x.v.slug;
+  const body = html`<section class="section"><div class="section-head"><h2>Categories</h2><a href="${b}/products">All ${x.productCount} products &rsaquo;</a></div>
+    ${x.cats.length ? html`<div class="cat-icons cat-icons-lg">${x.cats.map((k) => html`<a class="cat-ic" href="${b}/products/${k.slug}"><span class="ci">${categoryIcon(k.slug)}</span><span>${k.name}</span><em class="muted small">${k.n} item${k.n === 1 ? '' : 's'}</em></a>`)}</div>` : html`<div class="st-empty"><p>No categories yet.</p></div>`}</section>`;
+  return c.html(shell(x, { tab: 'products', title: 'Categories — ' + x.v.company_name, body }));
+});
 app.get('/:slug/profile', (c) => { const x = CTX.get(c.req.raw); return x ? c.html(profilePage(x)) : c.notFound(); });
 app.get('/:slug/contact', (c) => { const x = CTX.get(c.req.raw); return x ? c.html(contactPage(x)) : c.notFound(); });
 app.get('/:slug/custom', async (c) => {

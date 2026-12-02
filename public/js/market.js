@@ -239,3 +239,13 @@
   cmpRender(); lazyInit();
   new MutationObserver(lazyInit).observe(document.body, { childList: true, subtree: true });
 })();
+
+/* highlight the active tab in the bottom bar */
+(function () {
+  var links = document.querySelectorAll('.bottomnav a[href]'), path = location.pathname.replace(/\/$/, '') || '/', best = null, len = -1;
+  links.forEach(function (a) {
+    var h = (a.getAttribute('href') || '').split('?')[0].replace(/\/$/, '') || '/';
+    if ((path === h || (h.split('/').length > 2 && path.indexOf(h + '/') === 0)) && h.length > len) { best = a; len = h.length; }
+  });
+  if (best) best.classList.add('on');
+})();

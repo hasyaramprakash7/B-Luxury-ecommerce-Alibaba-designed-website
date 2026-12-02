@@ -818,3 +818,20 @@ body[data-app=store] .st-navrow{display:flex}
 .pwa-update{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(76px + env(safe-area-inset-bottom));z-index:200;display:flex;align-items:center;gap:12px;background:var(--brand-900);color:#fff;padding:10px 12px 10px 16px;border-radius:14px;box-shadow:0 10px 30px rgba(0,0,0,.35);border:1px solid var(--gold);max-width:calc(100vw - 24px)}
 .pwa-update b{color:var(--gold-bright)}
 @media (max-width:860px){body[data-app=store] .hero-search{display:none}}
+
+/* ===== installed vendor app: behave like a native app, not a browser ===== */
+.cat-icons-lg{grid-template-columns:repeat(auto-fill,minmax(130px,1fr))}
+.cat-icons-lg .cat-ic em{font-style:normal;display:block}
+.bottomnav a.on{color:var(--brand)}.bottomnav a.on::before{transform:none}
+@keyframes appIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.is-app,.is-app body{overscroll-behavior-y:none}
+.is-app body{-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none;user-select:none;-webkit-user-select:none;animation:appIn .22s ease-out}
+.is-app input,.is-app textarea,.is-app [contenteditable],.is-app .desc,.is-app .st-prose{user-select:text;-webkit-user-select:text}
+.is-app img{-webkit-user-drag:none;user-drag:none}
+.is-app a,.is-app button{-webkit-tap-highlight-color:transparent}
+.is-app .st-compact,.is-app .footer-slim,.is-app .hero-search{display:none!important}
+.is-app .store-tabs{display:flex}
+.is-app body{padding-bottom:calc(66px + env(safe-area-inset-bottom))}
+.is-app .store-top{box-shadow:0 2px 14px rgba(1,45,36,.3)}
+@media (min-width:861px){.is-app .store-actions .st-menu{display:grid}.is-app .store-tabs{max-width:560px;left:50%;transform:translateX(-50%);border-radius:18px 18px 0 0;border:1px solid var(--line)}}
+@media (display-mode: standalone){body{animation:appIn .22s ease-out}}
