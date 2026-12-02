@@ -98,8 +98,13 @@
     var steps = isIOS
       ? ['Open this page in <b>Safari</b> (not inside another app).', 'Tap the <b>Share</b> button at the bottom of the screen.', 'Scroll and choose <b>Add to Home Screen</b>, then tap <b>Add</b>.']
       : ['Open your browser menu (the three dots) or look for the install icon in the address bar.', 'Choose <b>Install app</b> or <b>Add to Home screen</b>.', 'Confirm. ' + name + ' appears with its own icon.'];
-    var link = STORE ? location.origin + '/' + STORE.slug : '';
-    if (STORE && standalone) steps = ['Copy the store link below.', 'Open it in <b>Chrome</b> (or <b>Safari</b> on iPhone).', 'Use the browser menu &rarr; <b>Install app</b> / <b>Add to Home Screen</b>. ' + name.replace(/[<>&]/g, '') + ' gets its own icon.'];
+    var link = STORE ? location.origin + '/' + STORE.slug + '/' : '';
+    var SHARE = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px" aria-hidden="true"><path d="M12 3v12M8 7l4-4 4 4M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>';
+    var short = name.replace(/[<>&]/g, '');
+    if (isIOS) steps = STORE && standalone
+      ? ['Tap <b>Copy store link</b> below.', 'Open <b>Safari</b> and paste the link in the address bar, then go.', 'Tap the <b>Share</b> button ' + SHARE + ' at the bottom of Safari.', 'Scroll down and tap <b>Add to Home Screen</b>, then tap <b>Add</b> (top right).', short + ' appears on your home screen with its own logo.']
+      : ['Make sure you are in <b>Safari</b> (not inside another app).', 'Tap the <b>Share</b> button ' + SHARE + ' at the bottom of the screen.', 'Scroll down and tap <b>Add to Home Screen</b>.', 'Tap <b>Add</b> (top right). ' + short + ' appears on your home screen.'];
+    else if (STORE && standalone) steps = ['Tap <b>Copy store link</b> below.', 'Open it in <b>Chrome</b>.', 'Tap the browser menu &#8942; &rarr; <b>Install app</b>. ' + short + ' gets its own icon.'];
     sheet = d.createElement('div');
     sheet.className = 'pwa-sheet-wrap';
     sheet.innerHTML = '<div class="pwa-sheet-bg" data-close></div><div class="pwa-sheet" role="dialog" aria-modal="true" aria-labelledby="pwa-sheet-t">' +
@@ -116,6 +121,12 @@
   function install(app) {
     app = app || APP;
     if (app !== APP) { location.href = APPS[app].target; return; }
+    if (STORE && standalone && !installed && !deferred && /android/i.test(ua)) {
+      // inside the installed B Luxury app: jump to Chrome on this store, which shows its own Install button straight away
+      var u = location.origin + '/' + STORE.slug + '/?install=1';
+      location.href = 'intent://' + u.replace(/^https?:\/\//, '') + '#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=' + encodeURIComponent(u) + ';end';
+      return;
+    }
     if (deferred) {
       var p = deferred; deferred = null;
       p.prompt();
@@ -157,7 +168,7 @@
   function maybeBanner() {
     if (bannerShown || installed) return;
     if (!/[?&]install=1\b/.test(location.search)) return;
-    if (store('get', 'pwa-dismiss-' + APP) === '1') return;
+    if (store('get', 'pwa-dismiss-' + APP + (STORE ? STORE.slug : '')) === '1') return;
     if (!canInstallHere() && !d.body) return;
     bannerShown = true;
     var b = d.createElement('div');
@@ -167,7 +178,7 @@
       '<button type="button" class="btn btn-primary btn-sm" data-banner-install>Install</button><button type="button" class="pwa-banner-x" aria-label="Dismiss" data-banner-x>&times;</button>';
     d.body.appendChild(b);
     b.querySelector('[data-banner-install]').addEventListener('click', function () { install(APP); });
-    b.querySelector('[data-banner-x]').addEventListener('click', function () { store('set', 'pwa-dismiss-' + APP, '1'); b.remove(); });
+    b.querySelector('[data-banner-x]').addEventListener('click', function () { store('set', 'pwa-dismiss-' + APP + (STORE ? STORE.slug : ''), '1'); b.remove(); });
   }
 
   // ---------- online / offline
