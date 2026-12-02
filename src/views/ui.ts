@@ -180,8 +180,8 @@ export const PRODUCT_CARD_SELECT = `p.id, p.title, p.slug, p.base_price, p.old_p
 export const PRODUCT_CARD_FROM = `FROM products p JOIN vendors v ON v.id=p.vendor_id`;
 export const PRODUCT_VISIBLE = `p.status='active' AND v.status='active' AND v.approval_status='approved'`;
 
-export function productCard(p: ProductCardData, o: { compare?: boolean; eager?: boolean } = {}): SafeHtml {
-  const href = productUrl(p);
+export function productCard(p: ProductCardData, o: { compare?: boolean; eager?: boolean; store?: string } = {}): SafeHtml {
+  const href = o.store ? `/${o.store}/product/${p.id}` : productUrl(p);
   const off = p.old_price && p.old_price > p.base_price ? Math.round((1 - p.base_price / p.old_price) * 100) : 0;
   const years = p.vendor_year ? Math.max(0, new Date().getFullYear() - p.vendor_year) : 0;
   return html`<article class="pcard">

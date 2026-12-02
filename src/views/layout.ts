@@ -27,6 +27,24 @@ export interface LayoutOpts {
   canonical?: string;
   /** Which installable app this page belongs to. Default: chrome==='seller' ? 'seller' : 'shopper'. Admin pages pass 'admin'. */
   app?: 'shopper' | 'seller' | 'admin';
+  /** Vendor storefront branding: switches the chrome to the vendor's own bar, cart and installable app. */
+  store?: { slug: string; name: string; logo?: string | null; color?: string | null };
+}
+
+/** The vendor's own header: logo, search, cart with live count, account, install. */
+function storeBar(o: LayoutOpts): string {
+  const s = o.store!, b = '/' + s.slug, u = o.user;
+  const mark = s.logo ? `<img src="${esc(s.logo)}" alt="" width="40" height="40">` : `<span class="sb-init">${esc((s.name || '?').charAt(0).toUpperCase())}</span>`;
+  return `<div class="store-top"><div class="container store-top-in">
+  <a class="store-brand" href="${esc(b)}" aria-label="${esc(s.name)} home">${mark}<span>${esc(s.name)}</span></a>
+  <form class="store-search" action="${esc(b)}/products" method="get" role="search"><input type="search" name="q" placeholder="Search ${esc(s.name)}" aria-label="Search this store"><button type="submit" aria-label="Search">${icon('search')}</button></form>
+  <div class="store-actions">
+    <a class="btn btn-gold btn-sm get-app" href="${esc(b)}" data-install hidden>${icon('install')}<span>Install app</span></a>
+    ${themeToggle()}
+    <a class="hact keep" href="${esc(b)}/cart" aria-label="Cart">${icon('cart')}<span class="lbl">Cart</span><span class="count" data-cart-count hidden></span></a>
+    ${u ? `<a class="hact keep" href="/account" aria-label="Account"><span class="avatar">${esc((u.full_name || u.username || '?').charAt(0).toUpperCase())}</span><span class="lbl">Account</span></a>` : `<a class="hact keep" href="/login?next=${encodeURIComponent(b)}" aria-label="Sign in">${icon('user')}<span class="lbl">Sign in</span></a>`}
+  </div>
+</div></div>`;
 }
 
 const str = (v: SafeHtml | string | undefined) => (v instanceof SafeHtml ? v.value : v == null ? '' : esc(v));
@@ -80,7 +98,7 @@ function marketHeader(o: LayoutOpts): SafeHtml {
     <div class="hlocale" title="Language and currency">${icon('globe')}<span>EN &middot; USD</span></div>
     <a class="hact" href="/messages" aria-label="Messages">${icon('msg')}<span class="lbl">Messages</span>${unread ? html`<span class="count">${unread}</span>` : ''}</a>
     <a class="hact" href="/orders" aria-label="Orders">${icon('orders')}<span class="lbl">Orders</span></a>
-    <a class="hact keep" href="/cart" aria-label="Cart">${icon('cart')}<span class="lbl">Cart</span>${cart ? html`<span class="count">${cart}</span>` : ''}</a>
+    <a class="hact keep" href="/cart" aria-label="Cart">${icon('cart')}<span class="lbl">Cart</span><span class="count" data-cart-count ${cart ? '' : raw('hidden')}>${cart || ''}</span></a>
     <div class="hauth">${u ? userMenu(u, csrf) : html`<a class="hact keep" href="/login" aria-label="Sign in">${icon('user')}<span class="lbl">Sign in</span></a><a class="btn btn-gold-outline btn-sm" href="/signup">Create account</a>`}</div>
   </div>
 </div></header>
@@ -180,7 +198,10 @@ export function layout(o: LayoutOpts): string {
   } else if (chrome === 'seller') {
     inner = sellerChrome(o, body, app);
   } else if (chrome === 'store') {
-    inner = `<div class="store-bar"><div class="container"><span>${String(logo())}</span><span class="store-bar-links"><a href="/">Marketplace</a> &middot; <a href="/rfq/new">RFQ</a> &middot; ${o.user ? `<a href="/account">${esc(o.user.username)}</a>` : '<a href="/login">Sign in</a>'}</span></div></div><main id="main">${body}</main>
+    inner = o.store
+      ? `${storeBar(o)}<main id="main">${body}</main>
+<footer class="footer footer-slim"><div class="container footer-bottom" style="border:0;margin:0;padding:0"><span>&copy; ${esc(o.store.name)} &middot; Secure checkout with Trade Assurance</span><span>Powered by <a href="/">B Luxury</a> &middot; <a href="/${esc(o.store.slug)}/contact">Contact</a></span></div></footer>`
+      : `<div class="store-bar"><div class="container"><span>${String(logo())}</span><span class="store-bar-links"><a href="/">Marketplace</a> &middot; <a href="/rfq/new">RFQ</a> &middot; ${o.user ? `<a href="/account">${esc(o.user.username)}</a>` : '<a href="/login">Sign in</a>'}</span></div></div><main id="main">${body}</main>
 <footer class="footer footer-slim"><div class="container footer-bottom" style="border:0;margin:0;padding:0"><span>Powered by <a href="/">B Luxury</a> &middot; Protected by Trade Assurance</span><span><a href="/help">Help</a> &middot; <a href="/apps">Get the app</a></span></div></footer>`;
   } else {
     inner = `<main id="main" style="flex:1">${body}</main>`;
@@ -194,11 +215,14 @@ export function layout(o: LayoutOpts): string {
 <title>${esc(title)}</title><meta name="description" content="${esc(desc)}">
 <meta name="theme-color" content="${tc}"><meta name="color-scheme" content="light dark"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 ${o.csrf ? `<meta name="csrf" content="${esc(o.csrf)}">` : ''}${o.canonical ? `<link rel="canonical" href="${esc(o.canonical)}">` : ''}
-<link rel="manifest" href="/manifest/${app}.webmanifest">
-<link rel="icon" href="/icons/favicon-32.png" type="image/png" sizes="32x32"><link rel="apple-touch-icon" href="/icons/apple-touch-180.png">
+${o.store
+    ? `<link rel="manifest" href="/${esc(o.store.slug)}/manifest.webmanifest">
+<link rel="icon" href="${esc(o.store.logo || '/' + o.store.slug + '/icon.svg')}"><link rel="apple-touch-icon" href="${esc(o.store.logo || '/' + o.store.slug + '/icon.svg')}"><meta name="apple-mobile-web-app-title" content="${esc(o.store.name)}">`
+    : `<link rel="manifest" href="/manifest/${app}.webmanifest">
+<link rel="icon" href="/icons/favicon-32.png" type="image/png" sizes="32x32"><link rel="apple-touch-icon" href="/icons/apple-touch-180.png">`}
 <link rel="stylesheet" href="/css/app.css"><link rel="stylesheet" href="/css/pwa.css">
 ${brandCss}${str(o.head)}
-</head><body class="chrome-${chrome} app-${app}${o.bodyClass ? ' ' + esc(o.bodyClass) : ''}" data-chrome="${chrome}" data-app="${app}">
+</head><body class="chrome-${chrome} app-${app}${o.bodyClass ? ' ' + esc(o.bodyClass) : ''}" data-chrome="${chrome}" data-app="${o.store ? 'store' : app}"${o.store ? ` data-store="${esc(o.store.slug)}" data-store-name="${esc(o.store.name)}"` : ''}>
 <a class="sr-only" href="#main">Skip to content</a>
 ${inner}
 <div id="toasts" role="status" aria-live="polite"></div>

@@ -4,8 +4,14 @@ import type { Context, Next } from 'hono';
 import type { AppEnv } from '../types';
 import { RESERVED } from '../lib/reserved';
 import { pendingStorePage, previewBannerHtml } from '../views/admin/banner';
-import { PRODUCT_CARD_SELECT, type ProductCardData } from '../views/ui';
+import { PRODUCT_CARD_SELECT, imgUrl, type ProductCardData } from '../views/ui';
+import { html, raw, esc } from '../lib/html';
+import { layout } from '../views/layout';
+import { cartPage } from '../views/buyer/cart';
+import { cartGroupsFor } from './buyer';
+import { productPage } from './market';
 import {
+  accent, customAccent,
   homePage, productsPage, profilePage, customPage, contactPage, reviewsPage, unavailablePage,
   type Ctx, type StoreVendor, type CatCount, type ReviewRow,
 } from '../views/store/pages';
@@ -45,7 +51,7 @@ async function resolve(c: C, next: Next) {
   const user = c.get('user');
   CTX.set(c.req.raw, { v, origin: new URL(c.req.url).origin, csrf: c.get('csrf'), user, cats: cats.results, productCount: pc?.n ?? 0, customCount: cc?.n ?? 0 });
   // count the visit (skip the owner's own views)
-  if (!(user?.vendor && user.vendor.id === v.id)) {
+  if (!(user?.vendor && user.vendor.id === v.id) && !/\/(manifest\.webmanifest|icon\.svg|cart)$/.test(new URL(c.req.url).pathname)) {
     const p = db.prepare('INSERT INTO page_views (vendor_id, product_id) VALUES (?, NULL)').bind(v.id).run().catch(() => {});
     try { c.executionCtx.waitUntil(p); } catch { await p; }
   }
@@ -103,6 +109,62 @@ async function listProducts(c: C, categorySlug?: string) {
 }
 app.get('/:slug/products', async (c) => { if (!CTX.get(c.req.raw)) return c.notFound(); return (await listProducts(c)) ?? c.notFound(); });
 app.get('/:slug/products/:categorySlug', async (c) => { if (!CTX.get(c.req.raw)) return c.notFound(); return (await listProducts(c, c.req.param('categorySlug').toLowerCase().slice(0, 60))) ?? c.notFound(); });
+
+/* ---- the vendor's own installable app: manifest + icon, scoped to /<slug>/ ---- */
+app.get('/:slug/manifest.webmanifest', (c) => {
+  const x = CTX.get(c.req.raw); if (!x) return c.notFound();
+  const v = x.v, b = '/' + v.slug + '/';
+  const ext = (v.logo_key || '').split('.').pop()?.toLowerCase() ?? '';
+  const mime = ({ png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', svg: 'image/svg+xml' } as Record<string, string>)[ext];
+  const icons = v.logo_key && mime
+    ? (ext === 'svg'
+      ? [{ src: imgUrl(v.logo_key), sizes: 'any', type: mime, purpose: 'any' }]
+      : [192, 512].map((n) => ({ src: imgUrl(v.logo_key!), sizes: `${n}x${n}`, type: mime, purpose: 'any' })))
+    : [{ src: b + 'icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' }];
+  const short = v.company_name.length > 14 ? v.company_name.slice(0, 13).trimEnd() + '…' : v.company_name;
+  const body = {
+    id: b + '?app=store', name: v.company_name, short_name: short,
+    description: (v.tagline || v.description || `Shop ${v.company_name} on B Luxury`).replace(/\s+/g, ' ').slice(0, 200),
+    lang: 'en', dir: 'ltr', start_url: b + '?source=pwa', scope: b, display: 'standalone', display_override: ['standalone', 'minimal-ui'],
+    orientation: 'any', theme_color: accent(v), background_color: '#ffffff', categories: ['shopping', 'business'], icons,
+    shortcuts: [
+      { name: 'All products', url: b + 'products?source=pwa' },
+      { name: 'Cart', url: b + 'cart?source=pwa' },
+      { name: 'Contact', url: b + 'contact?source=pwa' },
+    ],
+  };
+  return new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/manifest+json; charset=utf-8', 'Cache-Control': 'public, max-age=300' } });
+});
+app.get('/:slug/icon.svg', (c) => {
+  const x = CTX.get(c.req.raw); if (!x) return c.notFound();
+  const ch = esc((x.v.company_name || '?').slice(0, 1).toUpperCase());
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="${accent(x.v)}"/><rect x="14" y="14" width="484" height="484" rx="100" fill="none" stroke="#f1c56c" stroke-width="6"/><text x="256" y="332" font-family="Georgia,serif" font-size="260" font-weight="700" text-anchor="middle" fill="#f1c56c">${ch}</text></svg>`;
+  return new Response(svg, { headers: { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'public, max-age=3600' } });
+});
+
+/* ---- full-store pages: product detail and the vendor's own cart, inside the store's chrome ---- */
+app.get('/:slug/product/:id', async (c) => {
+  if (!CTX.get(c.req.raw)) return c.notFound();
+  return productPage(c, c.req.param('id'), { slug: ctx(c).v.slug });
+});
+app.get('/:slug/cart', async (c) => {
+  const x = CTX.get(c.req.raw); if (!x) return c.notFound();
+  const groups = (await cartGroupsFor(c)).filter((g) => g.vendor.id === x.v.id);
+  const others = (await cartGroupsFor(c)).filter((g) => g.vendor.id !== x.v.id).reduce((n, g) => n + g.units, 0);
+  const msg = c.req.query('msg'), err = c.req.query('err');
+  c.header('Cache-Control', 'no-store');
+  const body = html`<div class="st" ${customAccent(x.v) ? raw(`style="--brand:${esc(customAccent(x.v)!)}"`) : ''}>
+    ${msg ? html`<div class="container"><div class="alert alert-ok" role="status" data-flash="ok">${msg}</div></div>` : ''}
+    ${err ? html`<div class="container"><div class="alert alert-error" role="alert">${err}</div></div>` : ''}
+    ${cartPage(groups, x.csrf)}
+    ${others ? html`<div class="container"><p class="muted small">You also have ${others} item${others > 1 ? 's' : ''} from other suppliers. <a href="/cart">View full B Luxury cart</a></p></div>` : ''}
+  </div>`;
+  return c.html(layout({
+    title: `Cart — ${x.v.company_name}`, body, user: x.user, csrf: x.csrf, chrome: 'store', themeColor: customAccent(x.v) ?? undefined,
+    store: { slug: x.v.slug, name: x.v.company_name, logo: x.v.logo_key ? imgUrl(x.v.logo_key) : null },
+    head: raw('<link rel="stylesheet" href="/css/store.css"><link rel="stylesheet" href="/css/buyer.css">'), scripts: ['/js/seller.js', '/js/buyer.js'],
+  }));
+});
 
 app.get('/:slug/profile', (c) => { const x = CTX.get(c.req.raw); return x ? c.html(profilePage(x)) : c.notFound(); });
 app.get('/:slug/contact', (c) => { const x = CTX.get(c.req.raw); return x ? c.html(contactPage(x)) : c.notFound(); });

@@ -79,7 +79,7 @@ export function shell(c: Ctx, o: { tab: Tab; title: string; description?: string
 <meta name="twitter:card" content="${img ? 'summary_large_image' : 'summary'}">`);
   const ca = customAccent(v);
   const body = html`<div class="st" ${ca ? raw(`style="--brand:${esc(ca)};--st-accent:${esc(ca)}"`) : ''}>${header(c, o.tab, o.q)}<div class="container st-body">${o.body}</div></div>`;
-  return layout({ title: o.title, description: desc, body, user: c.user, csrf: c.csrf, chrome: 'store', themeColor: customAccent(v) ?? undefined, head, canonical: url, scripts: ['/js/seller.js'] });
+  return layout({ title: o.title, description: desc, body, user: c.user, csrf: c.csrf, chrome: 'store', themeColor: customAccent(v) ?? undefined, store: { slug: v.slug, name: v.company_name, logo: v.logo_key ? imgUrl(v.logo_key) : null }, head, canonical: url, scripts: ['/js/seller.js'] });
 }
 
 function sidebar(c: Ctx, active = ''): SafeHtml {
@@ -90,7 +90,7 @@ function sidebar(c: Ctx, active = ''): SafeHtml {
     <a class="btn btn-primary btn-block" href="${b}/contact">Contact supplier</a></aside>`;
 }
 
-const grid = (ps: ProductCardData[]) => html`<div class="st-grid">${ps.map((p) => productCard(p))}</div>`;
+const grid = (ps: ProductCardData[], slug: string) => html`<div class="st-grid">${ps.map((p) => productCard(p, { store: slug }))}</div>`;
 
 export function homePage(c: Ctx, featured: ProductCardData[], newest: ProductCardData[]): string {
   const v = c.v, b = '/' + v.slug, certs = certsOf(v);
@@ -105,8 +105,8 @@ export function homePage(c: Ctx, featured: ProductCardData[], newest: ProductCar
     ${sidebar(c)}
     <div class="st-content">
       <section><div class="st-sec-h"><h2>Featured products</h2><a href="${b}/products?sort=popular">View all</a></div>
-        ${featured.length ? grid(featured) : html`<div class="st-empty">${icon('box')}<p>This supplier has not published products yet.</p></div>`}</section>
-      ${newest.length ? html`<section><div class="st-sec-h"><h2>New arrivals</h2><a href="${b}/products?sort=new">View all</a></div>${grid(newest)}</section>` : ''}
+        ${featured.length ? grid(featured, v.slug) : html`<div class="st-empty">${icon('box')}<p>This supplier has not published products yet.</p></div>`}</section>
+      ${newest.length ? html`<section><div class="st-sec-h"><h2>New arrivals</h2><a href="${b}/products?sort=new">View all</a></div>${grid(newest, v.slug)}</section>` : ''}
       ${certs.length ? html`<section><div class="st-sec-h"><h2>Certificates</h2></div><ul class="st-certs">${certs.map((x) => html`<li><span aria-hidden="true">${icon('badge-check')}</span>${x}</li>`)}</ul></section>` : ''}
       <section class="st-about"><div class="st-sec-h"><h2>About ${v.company_name}</h2><a href="${b}/profile">Full profile</a></div><p>${(v.description || 'No company description yet.').slice(0, 500)}</p></section>
     </div>
@@ -131,7 +131,7 @@ export function productsPage(c: Ctx, o: { products: ProductCardData[]; total: nu
     <div class="st-content">
       <div class="st-toolbar"><h2>${o.category ? o.category.name : 'All products'} <small>${o.total} item${o.total === 1 ? '' : 's'}${o.q ? html` for “${o.q}”` : ''}</small></h2>
         <form method="get" action="${base}" class="st-sort"><input type="hidden" name="q" value="${o.q}"><label>Sort <select name="sort" onchange="this.form.submit()">${sorts.map(([k, l]) => html`<option value="${k}" ${o.sort === k ? raw('selected') : ''}>${l}</option>`)}</select></label><noscript><button class="btn btn-sm">Apply</button></noscript></form></div>
-      ${o.products.length ? grid(o.products) : html`<div class="st-empty">${icon('search')}<h3>No products found</h3><p>Try another keyword or <a href="${b}/products">browse all products</a>.</p></div>`}
+      ${o.products.length ? grid(o.products, c.v.slug) : html`<div class="st-empty">${icon('search')}<h3>No products found</h3><p>Try another keyword or <a href="${b}/products">browse all products</a>.</p></div>`}
       ${pg.length ? html`<nav class="st-pager" aria-label="Pagination">${pg}</nav>` : ''}
     </div></div>`;
   return shell(c, { tab: 'products', title: `${o.category ? o.category.name + ' · ' : ''}Products — ${v.company_name}`, body, q: o.q, canonicalPath: base });
@@ -155,7 +155,7 @@ export function customPage(c: Ctx, custom: ProductCardData[]): string {
   const body = html`<div class="st-cols">${sidebar(c)}<div class="st-content">
     <section class="st-card"><h2>Customized service</h2><p class="st-lead">${v.company_name} offers customization for ${c.customCount ? `${c.customCount} product${c.customCount > 1 ? 's' : ''}` : 'selected orders'}. Tell us what you need and we will reply with a quote.</p>
       <div class="st-svc">${services.map(([i, t, d]) => html`<div><span class="st-svc-ic" aria-hidden="true">${icon(i)}</span><b>${t}</b><p>${d}</p></div>`)}</div></section>
-    ${custom.length ? html`<section><div class="st-sec-h"><h2>Customizable products</h2><a href="${b}/products">All products</a></div>${grid(custom)}</section>` : ''}
+    ${custom.length ? html`<section><div class="st-sec-h"><h2>Customizable products</h2><a href="${b}/products">All products</a></div>${grid(custom, c.v.slug)}</section>` : ''}
     <section class="st-card" id="inquiry"><h2>Send a customization inquiry</h2>${contactForm(c, { subject: 'Customization inquiry', placeholder: 'Describe the product, quantity, logo/packaging requirements and your target price…', button: 'Request a quote' })}</section>
   </div></div>`;
   return shell(c, { tab: 'custom', title: `Customized service — ${v.company_name}`, body, canonicalPath: `/${v.slug}/custom` });

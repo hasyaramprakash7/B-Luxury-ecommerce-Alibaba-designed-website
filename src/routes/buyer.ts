@@ -97,6 +97,15 @@ async function pricedGroups(stub: DurableObjectStub | null): Promise<CartGroup[]
   return stub ? (await call<{ groups: CartGroup[] }>(stub, '/priced')).groups : [];
 }
 
+/** Where to return after a cart action: the vendor's own cart when the shopper came from one (/<store>/cart). */
+function cartBack(c: C): string {
+  const r = refererPath(c, '/cart');
+  const m = /^(\/[a-z0-9][a-z0-9-]*\/cart)(?:[?#]|$)/.exec(r);
+  return m ? m[1] : '/cart';
+}
+/** Priced cart groups for the current visitor (used by the vendor storefront cart). */
+export async function cartGroupsFor(c: C): Promise<CartGroup[]> { return pricedGroups(await getCart(c)); }
+
 app.get('/cart', async (c) => {
   const groups = await pricedGroups(await getCart(c));
   const msg = c.req.query('msg');
@@ -145,7 +154,7 @@ app.post('/cart/update', softCsrf, async (c) => {
   const f = await form(c);
   const stub = await getCart(c);
   const key = text(f.key, 300);
-  if (!stub || !key) return wantsJson(c) ? c.json({ ok: false }, 400) : c.redirect('/cart', 303);
+  if (!stub || !key) return wantsJson(c) ? c.json({ ok: false }, 400) : c.redirect(cartBack(c), 303);
   const { lines } = await call<{ lines: { key: string; qty: number }[] }>(stub, '/lines');
   const cur = lines.find((l) => l.key === key);
   if (cur) {
@@ -164,7 +173,7 @@ app.post('/cart/update', softCsrf, async (c) => {
       group: group && { vendor_id: group.vendor.id, subtotal: group.subtotal, units: group.units, ok: group.ok },
     });
   }
-  return c.redirect('/cart', 303);
+  return c.redirect(cartBack(c), 303);
 });
 
 app.post('/cart/remove', softCsrf, async (c) => {
@@ -172,7 +181,7 @@ app.post('/cart/remove', softCsrf, async (c) => {
   const stub = await getCart(c);
   if (stub) await call(stub, '/remove', { key: text(f.key, 300) });
   if (wantsJson(c)) return c.json({ ok: true });
-  return c.redirect('/cart', 303);
+  return c.redirect(cartBack(c), 303);
 });
 
 app.post('/cart/clear', softCsrf, async (c) => {
@@ -185,7 +194,7 @@ app.post('/cart/clear', softCsrf, async (c) => {
       if (g) await call(stub, '/clear', { product_ids: g.items.map((i) => i.product_id) });
     } else await call(stub, '/clear', {});
   }
-  return c.redirect('/cart', 303);
+  return c.redirect(cartBack(c), 303);
 });
 
 /* ----------------------------------------------------------------- checkout */

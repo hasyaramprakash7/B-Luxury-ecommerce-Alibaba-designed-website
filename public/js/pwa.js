@@ -18,7 +18,19 @@
     if (p === '/seller' || p.indexOf('/seller/') === 0) return 'seller';
     return 'shopper';
   }
+  // A vendor storefront is its own installable app (own manifest, logo, scope = /<slug>/).
+  var STORE = null;
+  function readStore() {
+    var b = d.body;
+    if (b && b.getAttribute('data-store')) {
+      STORE = { slug: b.getAttribute('data-store'), name: b.getAttribute('data-store-name') || 'Store' };
+      APPS.store = { name: STORE.name, target: '/' + STORE.slug };
+      return true;
+    }
+    return false;
+  }
   function currentApp() {
+    if (readStore()) return 'store';
     var l = d.querySelector('link[rel="manifest"]');
     var m = l && /\/manifest\/(shopper|seller|admin)\.webmanifest/.exec(l.getAttribute('href') || '');
     return m ? m[1] : appFromPath();
@@ -147,7 +159,8 @@
     bannerShown = true;
     var b = d.createElement('div');
     b.className = 'pwa-banner'; b.setAttribute('role', 'region'); b.setAttribute('aria-label', 'Install app');
-    b.innerHTML = '<img src="/icons/' + APP + '-192.png" width="40" height="40" alt=""><span class="pwa-banner-t"><b>Install ' + APPS[APP].name + '</b><small>Faster access from your home screen</small></span>' +
+    var ic = d.querySelector('link[rel="icon"]');
+    b.innerHTML = '<img src="' + (APP === 'store' && ic ? ic.getAttribute('href') : '/icons/' + APP + '-192.png') + '" width="40" height="40" alt=""><span class="pwa-banner-t"><b>Install ' + APPS[APP].name + '</b><small>Faster access from your home screen</small></span>' +
       '<button type="button" class="btn btn-primary btn-sm" data-banner-install>Install</button><button type="button" class="pwa-banner-x" aria-label="Dismiss" data-banner-x>&times;</button>';
     d.body.appendChild(b);
     b.querySelector('[data-banner-install]').addEventListener('click', function () { install(APP); });
@@ -161,6 +174,7 @@
 
   // ---------- service worker
   function swScope() {
+    if (STORE) return '/' + STORE.slug + '/';
     var p = location.pathname;
     if (p === '/admin' || p.indexOf('/admin/') === 0) return '/admin';
     if (p === '/seller' || p.indexOf('/seller') === 0) return '/seller';

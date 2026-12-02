@@ -301,11 +301,14 @@ app.get('/c/:slug', async (c) => {
 app.get('/suppliers', (c) => supplierListing(c, '/suppliers', {}, 'Suppliers'));
 
 /* --------------------------------------------------------------- PRODUCT */
-app.get('/p/:id/:slug?', async (c) => {
-  const db = c.env.DB, id = int(c.req.param('id'), 0);
+/** Product detail. With `store`, it renders inside that vendor's own storefront chrome (own logo, cart, installable app). */
+export async function productPage(c: C, idParam: string | undefined, store?: { slug: string }) {
+  const db = c.env.DB, id = int(idParam, 0);
+  const sb = store ? '/' + store.slug : '';
   const p = id ? await db.prepare(`SELECT p.*, v.slug AS vendor_slug, v.company_name, v.logo_key, v.country AS vcountry, v.city AS vcity, v.year_established, v.verified AS vverified, v.trade_assurance AS vta,
       v.response_hours, v.on_time_rate, v.rating AS vrating, v.rating_count AS vrating_count, v.revenue_range, v.employees, v.business_type, v.certifications, v.main_categories, v.user_id AS vuser
     FROM products p JOIN vendors v ON v.id=p.vendor_id WHERE p.id=? AND ${PRODUCT_VISIBLE}`).bind(id).first<any>() : null;
+  if (p && store && p.vendor_slug !== store.slug) return c.notFound();
   if (!p) return render(c, { title: 'Product not found', body: html`<div class="container">${emptyState('This product is unavailable', 'It may have been removed or is no longer for sale.', { href: '/search', label: 'Browse products' })}</div>` }, 404);
 
   const [imgs, tiers, vars, revs, similar, cat] = await Promise.all([
@@ -313,7 +316,8 @@ app.get('/p/:id/:slug?', async (c) => {
     db.prepare('SELECT min_qty, max_qty, price FROM price_tiers WHERE product_id=? ORDER BY min_qty').bind(id).all<Tier>(),
     db.prepare('SELECT name, options FROM product_variants WHERE product_id=? ORDER BY id').bind(id).all<{ name: string; options: string }>(),
     db.prepare(`SELECT r.rating, r.body, r.created_at, u.username, u.full_name FROM reviews r JOIN users u ON u.id=r.user_id WHERE r.product_id=? ORDER BY r.created_at DESC LIMIT 30`).bind(id).all<any>(),
-    p.category_id ? fetchCards(db, 'p.category_id=? AND p.id<>?', [p.category_id, id], 'p.sold_count DESC', 10) : fetchCards(db, 'p.id<>?', [id], 'p.sold_count DESC', 10),
+    store ? fetchCards(db, 'p.vendor_id=? AND p.id<>?', [p.vendor_id, id], 'p.sold_count DESC', 10)
+      : p.category_id ? fetchCards(db, 'p.category_id=? AND p.id<>?', [p.category_id, id], 'p.sold_count DESC', 10) : fetchCards(db, 'p.id<>?', [id], 'p.sold_count DESC', 10),
     p.category_id ? db.prepare('SELECT c.name, c.slug, c.parent_id, pc.name AS pname, pc.slug AS pslug FROM categories c LEFT JOIN categories pc ON pc.id=c.parent_id WHERE c.id=?').bind(p.category_id).first<any>() : Promise.resolve(null),
   ]);
   try { c.executionCtx.waitUntil(db.prepare('INSERT INTO page_views (vendor_id, product_id) VALUES (?,?)').bind(p.vendor_id, id).run().then(() => undefined, () => undefined)); } catch { /* no execution context */ }
@@ -331,10 +335,13 @@ app.get('/p/:id/:slug?', async (c) => {
   const fmt = (d: Date) => d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
   const minPrice = ts.length ? ts[ts.length - 1].price : p.base_price;
   const firstPrice = ts.length ? ts[0].price : p.base_price;
-  const here = `/p/${p.id}/${p.slug || slugText(p.title)}`;
-  const crumbs = breadcrumb([{ label: 'Home', href: '/' }, ...(cat?.pname ? [{ label: cat.pname, href: `/c/${cat.pslug}` }] : []), ...(cat ? [{ label: cat.name, href: `/c/${cat.slug}` }] : []), { label: p.title }]);
+  const here = store ? `${sb}/product/${p.id}` : `/p/${p.id}/${p.slug || slugText(p.title)}`;
+  const crumbs = store
+    ? breadcrumb([{ label: p.company_name, href: sb }, { label: 'Products', href: sb + '/products' }, { label: p.title }])
+    : breadcrumb([{ label: 'Home', href: '/' }, ...(cat?.pname ? [{ label: cat.pname, href: `/c/${cat.pslug}` }] : []), ...(cat ? [{ label: cat.name, href: `/c/${cat.slug}` }] : []), { label: p.title }]);
   const csrf = c.get('csrf');
   const csrfField = html`<input type="hidden" name="_csrf" value="${csrf}">`;
+  const back = store ? html`<input type="hidden" name="redirect" value="${sb}/cart">` : '';
 
   const body = html`<div class="container">${crumbs}
   <div class="pd">
@@ -361,7 +368,7 @@ app.get('/p/:id/:slug?', async (c) => {
       <div class="ship-box"><div>${icon('truck')} <b>Shipping:</b> calculated at checkout. Est. delivery <b>${fmt(d0)} - ${fmt(d1)}</b></div><div class="muted">Ships from ${[p.vcity, p.vcountry].filter(Boolean).join(', ') || 'supplier'}</div></div>
 
       <div class="pd-actions">
-        <form class="fx" method="post" action="/cart/add" data-variants-form>${csrfField}<input type="hidden" name="product_id" value="${p.id}"><input type="hidden" name="qty" value="${p.moq}" data-qty-mirror><input type="hidden" name="variants" value="{}"><button class="btn btn-primary btn-lg btn-block" type="submit">Add to cart</button></form>
+        <form class="fx" method="post" action="/cart/add" data-variants-form>${csrfField}${back}<input type="hidden" name="product_id" value="${p.id}"><input type="hidden" name="qty" value="${p.moq}" data-qty-mirror><input type="hidden" name="variants" value="{}"><button class="btn btn-primary btn-lg btn-block" type="submit">Add to cart</button></form>
         <a class="btn btn-outline btn-lg" style="flex:1;min-width:120px" href="/messages/start?vendor=${p.vendor_id}&amp;product=${p.id}">${icon('msg')} Chat now</a>
         <form method="post" action="/wishlist/toggle">${csrfField}<input type="hidden" name="product_id" value="${p.id}"><input type="hidden" name="redirect" value="${here}"><button class="btn btn-lg" type="submit" aria-label="Add to wishlist">${icon('heart')}</button></form>
         <button class="btn btn-lg" type="button" data-cmp-add="${p.id}" data-title="${p.title}" aria-label="Compare">${icon('scale')}</button>
@@ -389,16 +396,20 @@ app.get('/p/:id/:slug?', async (c) => {
     <div class="tab-panel" id="tab-supplier"><div class="kv"><div>Company</div><div><a href="/${p.vendor_slug}">${p.company_name}</a></div><div>Business type</div><div>${p.business_type || '-'}</div><div>Location</div><div>${[p.vcity, p.vcountry].filter(Boolean).join(', ') || '-'}</div><div>Year established</div><div>${p.year_established || '-'}</div><div>Employees</div><div>${p.employees || '-'}</div><div>Annual revenue</div><div>${p.revenue_range || '-'}</div><div>Main products</div><div>${p.main_categories || '-'}</div><div>Certifications</div><div>${certs.length ? certs.join(', ') : '-'}</div></div></div>
   </section>
 
-  ${similar.length ? html`<section class="section">${sectionHead('Similar products')}${grid(similar.map((s) => productCard(s, { compare: true })))}</section>` : ''}
+  ${similar.length ? html`<section class="section">${sectionHead(store ? 'More from this store' : 'Similar products')}${grid(similar.map((s) => productCard(s, { compare: true, store: store?.slug })))}</section>` : ''}
   </div>
   <div class="sticky-buy" role="region" aria-label="Quick buy">
     <div class="sb-price"><small>From</small><b data-unit-price>${usd(firstPrice)}</b></div>
-    <form method="post" action="/cart/add" data-variants-form>${csrfField}<input type="hidden" name="product_id" value="${p.id}"><input type="hidden" name="qty" value="${p.moq}" data-qty-mirror><input type="hidden" name="variants" value="{}"><button class="btn btn-primary" type="submit">${icon('cart')} Add to cart</button></form>
+    <form method="post" action="/cart/add" data-variants-form>${csrfField}${back}<input type="hidden" name="product_id" value="${p.id}"><input type="hidden" name="qty" value="${p.moq}" data-qty-mirror><input type="hidden" name="variants" value="{}"><button class="btn btn-primary" type="submit">${icon('cart')} Add to cart</button></form>
     <a class="btn btn-outline" href="/messages/start?vendor=${p.vendor_id}&amp;product=${p.id}" aria-label="Chat now">${icon('msg')}</a>
   </div>`;
   void user; void minPrice;
-  return render(c, { title: p.title, body, description: String(p.description || p.title).slice(0, 160), bodyClass: 'has-sticky-buy' });
-});
+  return render(c, {
+    title: p.title, body, description: String(p.description || p.title).slice(0, 160), bodyClass: 'has-sticky-buy',
+    ...(store ? { chrome: 'store' as const, store: { slug: store.slug, name: p.company_name, logo: p.logo_key ? imgUrl(p.logo_key) : null }, head: raw('<link rel="stylesheet" href="/css/store.css">'), scripts: ['/js/seller.js'], canonical: undefined } : {}),
+  });
+}
+app.get('/p/:id/:slug?', (c) => productPage(c, c.req.param('id')));
 
 function maskName(n: string) { return n.length <= 2 ? n + '***' : n.slice(0, 1) + '***' + n.slice(-1); }
 

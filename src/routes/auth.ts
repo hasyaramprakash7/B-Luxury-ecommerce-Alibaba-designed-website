@@ -35,13 +35,45 @@ const ip = (c: { req: { header: (n: string) => string | undefined } }) =>
   c.req.header('cf-connecting-ip') || c.req.header('x-forwarded-for')?.split(',')[0].trim() || 'local';
 
 // ───────────────────────── rendering ─────────────────────────
-function field(label: string, name: string, o: { type?: string; value?: string; required?: boolean; autocomplete?: string; hint?: string; extra?: string; min?: number; max?: number } = {}): SafeHtml {
-  return html`<div class="form-row">
+const AI: Record<string, string> = {
+  user: '<path d="M20 21a8 8 0 0 0-16 0"/><circle cx="12" cy="8" r="4"/>',
+  mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>',
+  lock: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+  store: '<path d="M3 9 5 4h14l2 5"/><path d="M4 9v11h16V9"/><path d="M9 20v-6h6v6"/>',
+  globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
+};
+const aico = (n: string) => raw(`<svg class="fld-ic" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${AI[n] || ''}</svg>`);
+const EYE = raw('<button class="fld-eye" type="button" data-pw-toggle aria-label="Show password" aria-pressed="false"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>');
+
+function field(label: string, name: string, o: { type?: string; value?: string; required?: boolean; autocomplete?: string; hint?: string; extra?: string; min?: number; max?: number; icon?: string; placeholder?: string } = {}): SafeHtml {
+  const pw = o.type === 'password';
+  return html`<div class="form-row fld">
     <label for="f-${name}">${label}</label>
-    <input id="f-${name}" name="${name}" type="${o.type || 'text'}" value="${o.value || ''}" ${o.required ? raw('required') : ''}
-      ${o.autocomplete ? raw(`autocomplete="${o.autocomplete}"`) : ''} ${o.min ? raw(`minlength="${o.min}"`) : ''} ${o.max ? raw(`maxlength="${o.max}"`) : ''} ${raw(o.extra || '')}>
+    <div class="fld-box">
+      ${aico(o.icon || (pw ? 'lock' : name === 'email' ? 'mail' : name === 'company' ? 'store' : 'user'))}
+      <input id="f-${name}" class="fld-input" name="${name}" type="${o.type || 'text'}" value="${o.value || ''}" ${o.placeholder ? raw(`placeholder="${o.placeholder.replace(/"/g, '')}"`) : ''} ${o.required ? raw('required') : ''}
+        ${o.autocomplete ? raw(`autocomplete="${o.autocomplete}"`) : ''} ${o.min ? raw(`minlength="${o.min}"`) : ''} ${o.max ? raw(`maxlength="${o.max}"`) : ''} ${raw(o.extra || '')}>
+      ${pw ? EYE : ''}
+    </div>
     ${o.hint ? html`<small class="hint">${o.hint}</small>` : ''}
   </div>`;
+}
+
+const AUTH_JS = raw(`<script>
+document.addEventListener('click',function(e){var b=e.target.closest('[data-pw-toggle]');if(!b)return;var i=b.parentNode.querySelector('input');if(!i)return;var s=i.type==='password';i.type=s?'text':'password';b.setAttribute('aria-pressed',s?'true':'false');b.setAttribute('aria-label',s?'Hide password':'Show password');});
+</script>`);
+
+/** Split luxury shell shared by sign in / sign up / admin request. */
+function authShell(card: SafeHtml, tagline = 'Wholesale, elevated.'): SafeHtml {
+  return html`<main class="auth-split">
+  <aside class="auth-art" aria-hidden="true"><div class="auth-art-in">
+    <a class="auth-art-logo" href="/"><img src="/img/logo-bluxury.png" alt="" width="64" height="64"><span><b>B</b> Luxury</span></a>
+    <h2>${tagline}</h2>
+    <p>Verified manufacturers, secure escrow and a storefront of your own, in one refined marketplace.</p>
+    <ul><li>Verified suppliers &amp; Trade Assurance</li><li>Your own branded store link and app</li><li>Real-time chat and quotations</li></ul>
+  </div></aside>
+  <section class="auth-pane"><div class="auth-card">${card}</div></section>
+  </main>${AUTH_JS}`;
 }
 
 function errorBox(errors: string[]): SafeHtml | '' {
@@ -50,19 +82,20 @@ function errorBox(errors: string[]): SafeHtml | '' {
 }
 
 function renderLogin(c: any, o: { errors?: string[]; username?: string; next?: string | null } = {}): string {
-  const body = html`<main class="auth-wrap"><div class="auth-card">
-    <a class="auth-brand" href="/">B Luxury</a>
-    <h1>Sign in</h1>
+  const body = authShell(html`
+    <a class="auth-brand" href="/"><img src="/img/logo-bluxury.png" alt="" width="44" height="44"><span><b>B</b> Luxury</span></a>
+    <h1>Welcome back</h1>
+    <p class="auth-sub">Sign in to your B Luxury account to continue.</p>
     ${errorBox(o.errors || [])}
     <form method="post" action="/login" novalidate>
       <input type="hidden" name="_csrf" value="${c.get('csrf')}">
       ${o.next ? html`<input type="hidden" name="next" value="${o.next}">` : ''}
       ${field('Email or username', 'username', { value: o.username, required: true, autocomplete: 'username', max: 120 })}
       ${field('Password', 'password', { type: 'password', required: true, autocomplete: 'current-password', max: 200 })}
-      <button class="btn btn-primary" type="submit">Sign in</button>
+      <button class="btn btn-primary btn-lg btn-block auth-btn" type="submit">Sign in</button>
     </form>
     <p class="auth-alt">New to B Luxury? <a href="/signup${o.next ? '?next=' + encodeURIComponent(o.next) : ''}">Create a buyer account</a> or <a href="/signup?as=seller">sell on B Luxury</a>. Staff? <a href="/admin/register">Request admin access</a>.</p>
-  </div></main>`;
+  `);
   return layout({ title: 'Sign in', body, user: c.get('user'), csrf: c.get('csrf'), chrome: 'bare' });
 }
 
@@ -70,8 +103,8 @@ interface SignupForm { as: 'buyer' | 'seller'; company: string; email: string; u
 
 function renderSignup(c: any, f: SignupForm, errors: string[] = [], status = 200) {
   const seller = f.as === 'seller';
-  const body = html`<main class="auth-wrap"><div class="auth-card">
-    <a class="auth-brand" href="/">B Luxury</a>
+  const body = html`${authShell(html`
+    <a class="auth-brand" href="/"><img src="/img/logo-bluxury.png" alt="" width="44" height="44"><span><b>B</b> Luxury</span></a>
     <h1>${seller ? 'Open your store' : 'Create your account'}</h1>
     <p class="auth-sub">${seller ? 'Create your business account. Our team reviews every new business before its public storefront goes live; you can set up your profile and products while you wait.' : 'Source products, request quotes and chat with suppliers.'}</p>
     ${errorBox(errors)}
@@ -94,11 +127,11 @@ function renderSignup(c: any, f: SignupForm, errors: string[] = [], status = 200
           ${COUNTRIES.map((n) => html`<option value="${n}" ${n === f.country ? raw('selected') : ''}>${n}</option>`)}
         </select>
       </div>
-      <button class="btn btn-primary" type="submit">${seller ? 'Create my store' : 'Create account'}</button>
+      <button class="btn btn-primary btn-lg btn-block auth-btn" type="submit">${seller ? 'Create my store' : 'Create account'}</button>
     </form>
     <p class="auth-alt">Already have an account? <a href="/login">Sign in</a>.
       ${seller ? html`Just buying? <a href="/signup">Create a buyer account</a>.` : html`Want to sell? <a href="/signup?as=seller">Open a store</a>.`}</p>
-  </div></main>
+  `)}
   ${seller ? raw(`<script>
 (function(){
   var src=document.getElementById('f-company'),out=document.getElementById('store-link-url'),st=document.getElementById('store-link-state'),t;
@@ -270,8 +303,8 @@ app.post('/signup', async (c) => {
 // ───────────────────────── staff admin self-registration ─────────────────────────
 interface AdminReg { email: string; username: string }
 function renderAdminRegister(c: any, f: AdminReg, errors: string[] = [], status = 200) {
-  const body = html`<main class="auth-wrap"><div class="auth-card">
-    <a class="auth-brand" href="/">B Luxury</a>
+  const body = authShell(html`
+    <a class="auth-brand" href="/"><img src="/img/logo-bluxury.png" alt="" width="44" height="44"><span><b>B</b> Luxury</span></a>
     <h1>Request admin access</h1>
     <p class="auth-sub">Staff accounts must be approved by the main admin before you can sign in.</p>
     ${errorBox(errors)}
@@ -281,10 +314,10 @@ function renderAdminRegister(c: any, f: AdminReg, errors: string[] = [], status 
       ${field('Username', 'username', { value: f.username, required: true, min: 3, max: 30, autocomplete: 'username', hint: 'Letters, numbers, dot, dash and underscore (3-30 characters).' })}
       ${field('Password', 'password', { type: 'password', required: true, min: 10, max: 200, autocomplete: 'new-password', hint: 'At least 10 characters.' })}
       ${field('Confirm password', 'password2', { type: 'password', required: true, min: 10, max: 200, autocomplete: 'new-password' })}
-      <button class="btn btn-primary" type="submit">Request access</button>
+      <button class="btn btn-primary btn-lg btn-block auth-btn" type="submit">Request access</button>
     </form>
     <p class="auth-alt">Already approved? <a href="/login">Sign in</a>.</p>
-  </div></main>`;
+  `);
   return c.html(layout({ title: 'Request admin access', body, user: c.get('user'), csrf: c.get('csrf'), chrome: 'bare', head: raw('<meta name="robots" content="noindex">') }), status);
 }
 
@@ -328,12 +361,12 @@ app.post('/admin/register', async (c) => {
   await c.env.KV.put(rl, String(made + 1), { expirationTtl: 3600 });
   await notifySupers(c.env.DB, 'admin.pending', `New admin awaiting approval: ${form.username} (${form.email})`, '/admin/main/admins?status=pending');
   void id;
-  const body = html`<main class="auth-wrap"><div class="auth-card">
-    <a class="auth-brand" href="/">B Luxury</a>
+  const body = authShell(html`
+    <a class="auth-brand" href="/"><img src="/img/logo-bluxury.png" alt="" width="44" height="44"><span><b>B</b> Luxury</span></a>
     <h1>Awaiting main admin approval</h1>
     <div class="alert alert-ok" role="status"><p>Thanks, <strong>${form.username}</strong>. Your request was sent to the main admin. You cannot sign in until it is approved.</p></div>
     <p class="auth-alt"><a href="/login">Back to sign in</a></p>
-  </div></main>`;
+  `);
   return c.html(layout({ title: 'Awaiting approval', body, user: c.get('user'), csrf: c.get('csrf'), chrome: 'bare', head: raw('<meta name="robots" content="noindex">') }));
 });
 

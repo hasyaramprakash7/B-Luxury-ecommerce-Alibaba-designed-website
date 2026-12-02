@@ -159,6 +159,20 @@
     });
   });
 
+  /* live cart count badge (header + store bar). Also refreshed when a page is restored from the back/forward cache. */
+  function setCartCount(n) {
+    $$('[data-cart-count]').forEach(function (el) { el.textContent = n > 99 ? '99+' : String(n); el.hidden = !(n > 0); });
+    $$('.bottomnav [href="/cart"]').forEach(function (a) { var c = $('.count', a); if (c) { c.textContent = n; c.hidden = !(n > 0); } });
+  }
+  function loadCartCount() {
+    if (!$('[data-cart-count]')) return;
+    fetch('/api/cart/count', { headers: { accept: 'application/json' }, credentials: 'same-origin' })
+      .then(function (r) { return r.json(); }).then(function (d) { setCartCount(parseInt(d.lines != null ? d.lines : d.count, 10) || 0); }).catch(function () { });
+  }
+  window.blSetCartCount = setCartCount;
+  loadCartCount();
+  window.addEventListener('pageshow', function (e) { if (e.persisted) loadCartCount(); });
+
   /* tabs */
   $$('[data-tabs]').forEach(function (wrap) {
     var tabs = $$('.tab', wrap);

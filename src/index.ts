@@ -27,10 +27,10 @@ app.route('/', pwa);
 app.route('/', media);
 app.route('/', auth);
 app.route('/', market);
+app.route('/', buyer);
 app.route('/', api);
 app.route('/', admin);
 app.route('/', seller);
-app.route('/', buyer);
 app.route('/', store);
 
 app.notFound(async (c) => {
