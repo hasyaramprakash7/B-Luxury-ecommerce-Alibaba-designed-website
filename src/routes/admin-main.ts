@@ -3,6 +3,7 @@ import { Hono } from 'hono';
 import type { Context } from 'hono';
 import type { AppEnv } from '../types';
 import { html } from '../lib/html';
+import { imageUploader } from '../views/seller/ui';
 import { verifyCsrf, requireSuper } from '../lib/session';
 import { hashPassword } from '../lib/auth';
 import { notify, generatePassword, revokeUserSessions } from '../lib/approval';
@@ -53,6 +54,34 @@ async function recentAudit(c: C, n: number, offset = 0): Promise<AuditRow[]> {
 }
 
 const one = async (c: C, sql: string, ...b: unknown[]) => (await c.env.DB.prepare(sql).bind(...b).first<{ n: number }>())?.n ?? 0;
+
+
+// ───────── homepage banner (main app front page) ─────────
+export interface HeroCfg { key?: string; headline?: string; sub?: string }
+app.get('/admin/main/homepage', async (c) => {
+  let cfg: HeroCfg = {};
+  try { cfg = JSON.parse((await c.env.KV.get('site:hero')) ?? '{}'); } catch { /* none */ }
+  const csrf = c.get('csrf');
+  const body = html`<section class="adm-card"><h2>Front-page banner</h2>
+    <p class="adm-note">This is the large banner at the top of the B Luxury home page. Each vendor edits their own app's banner in Seller center &rarr; Store.</p>
+    <form method="post" action="/admin/main/homepage" class="adm-form">
+      <input type="hidden" name="_csrf" value="${csrf}">
+      <label>Background image</label>
+      ${imageUploader('hero_key', cfg.key ? [cfg.key] : [], { multi: false, label: 'Upload banner image', hint: 'Wide image, around 1600×900. Leave empty for the default emerald design.', csrf })}
+      <label for="hh">Headline (optional)</label><input id="hh" class="input" name="headline" maxlength="120" value="${cfg.headline ?? ''}" placeholder="Source the finest from verified manufacturers">
+      <label for="hs">Sub-text (optional)</label><textarea id="hs" class="input" name="sub" rows="3" maxlength="300" placeholder="Millions of ready-to-ship and made-to-order products...">${cfg.sub ?? ''}</textarea>
+      <div class="row"><button class="btn btn-primary" type="submit">Save banner</button><a class="btn btn-outline" href="/" target="_blank" rel="noopener">View home page</a></div>
+    </form></section>`;
+  return c.html(adminPage({ title: 'Homepage banner', active: '/admin/main/homepage', body, user: c.get('user'), csrf, flash: c.req.query('ok') ?? undefined, error: c.req.query('err') ?? undefined, uploader: true }));
+});
+app.post('/admin/main/homepage', async (c) => {
+  const f = await post(c); if (!f) return bad(c);
+  const key = /^admin\/\d+\/[0-9a-f-]{36}\.(jpg|png|webp|gif)$/.test(f.hero_key ?? '') ? f.hero_key : '';
+  const cfg: HeroCfg = { key: key || undefined, headline: (f.headline ?? '').trim().slice(0, 120) || undefined, sub: (f.sub ?? '').trim().slice(0, 300) || undefined };
+  await c.env.KV.put('site:hero', JSON.stringify(cfg));
+  await audit(c, 'homepage.banner', 'site', 'hero', key || 'default');
+  return ok(c, '/admin/main/homepage', 'Front-page banner saved.');
+});
 
 // ───────── overview ─────────
 app.get('/admin/main', async (c) => {

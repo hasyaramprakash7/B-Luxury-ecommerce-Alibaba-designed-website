@@ -183,6 +183,7 @@ const ADMIN_NAV: [string, string, string, string, boolean][] = [
   ['businesses', '/admin/main/businesses', 'Businesses', 'building', true],
   ['admins', '/admin/main/admins', 'Admins', 'lock', true],
   ['users', '/admin/main/users', 'Users', 'users', true],
+  ['homepage', '/admin/main/homepage', 'Homepage banner', 'grid', true],
   ['credentials', '/admin/main/credentials', 'Demo logins', 'lock', true],
   ['products', '/admin/products', 'Products', 'box', false],
   ['orders', '/admin/orders', 'Orders', 'truck', false],

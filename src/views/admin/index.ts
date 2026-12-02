@@ -10,6 +10,7 @@ const NAV: NavItem[] = [
   { href: '/admin/main/businesses', label: 'Businesses', super: true },
   { href: '/admin/main/admins', label: 'Admins', super: true },
   { href: '/admin/main/users', label: 'Users', super: true },
+  { href: '/admin/main/homepage', label: 'Homepage', super: true },
   { href: '/admin', label: 'Dashboard' },
   { href: '/admin/vendors', label: 'Vendors' },
   { href: '/admin/products', label: 'Products' },
@@ -21,14 +22,14 @@ const NAV: NavItem[] = [
 /** Maps a path to the layout() sidebar key (B1 chrome). */
 function chromeKey(active: string): string {
   const m: Record<string, string> = {
-    '/admin/main': 'main', '/admin/main/businesses': 'businesses', '/admin/main/admins': 'admins', '/admin/main/users': 'users',
+    '/admin/main': 'main', '/admin/main/businesses': 'businesses', '/admin/main/admins': 'admins', '/admin/main/users': 'users', '/admin/main/homepage': 'homepage',
     '/admin': 'dashboard', '/admin/vendors': 'vendors', '/admin/products': 'products', '/admin/orders': 'orders',
     '/admin/categories': 'categories', '/admin/audit': 'audit', '/admin/main/audit': 'audit',
   };
   return m[active] ?? 'dashboard';
 }
 
-export function adminPage(o: { title: string; active: string; body: SafeHtml; user: SessionUser | null; csrf: string; flash?: string; error?: string }): string {
+export function adminPage(o: { title: string; active: string; body: SafeHtml; user: SessionUser | null; csrf: string; flash?: string; error?: string; uploader?: boolean }): string {
   const isSuper = !!o.user?.is_super;
   const items = NAV.filter((n) => !n.super || isSuper);
   const nav = html`<nav class="adm-nav" aria-label="Admin">${items.map((n) =>
@@ -44,7 +45,8 @@ export function adminPage(o: { title: string; active: string; body: SafeHtml; us
     ${o.body}</div>`;
   const opts = {
     title: `${o.title} - Admin`, body, user: o.user, csrf: o.csrf, chrome: 'seller' as const, app: 'admin', active: chromeKey(o.active),
-    head: raw('<link rel="stylesheet" href="/css/admin.css"><meta name="robots" content="noindex">'),
+    head: raw('<link rel="stylesheet" href="/css/admin.css">' + (o.uploader ? '<link rel="stylesheet" href="/css/seller.css">' : '') + '<meta name="robots" content="noindex">'),
+    scripts: o.uploader ? ['/js/seller.js'] : undefined,
   };
   return layout(opts as Parameters<typeof layout>[0]);
 }

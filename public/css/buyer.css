@@ -220,7 +220,7 @@ dd.b-total { color: var(--brand); }
   .b-chat-page > h1 { font-size: 1.25rem; margin-block: 2px 8px; padding-bottom: 8px; }
   .b-chat-page .b-chat { height: calc(100dvh - 300px); min-height: 320px; border-radius: 0; border-inline: 0; margin-bottom: 0; box-shadow: none; }
   .b-chat-form { padding-bottom: calc(10px + env(safe-area-inset-bottom)); }
-  body:has(.b-chat-page) .bottomnav { display: none; }
+  .b-chat-page .b-chat { height: calc(100dvh - 330px - env(safe-area-inset-bottom)); }
   body:has(.b-chat-page) { padding-bottom: 0; }
   body:has(.b-chat-page) footer.footer { display: none; }
   .b-send span { display: none; }

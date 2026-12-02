@@ -113,7 +113,7 @@ export function storeBody(o: { f: StoreForm; vendor: VendorRow; csrf: string; or
     <section class="sc-card"><h2>Branding</h2>
       <div class="grid2">
         <div id="logo"><h3>Logo</h3>${imageUploader('logo_key', f.logo_key ? [f.logo_key] : [], { multi: false, label: 'Upload logo', hint: 'Square image works best', csrf: o.csrf })}</div>
-        <div id="banner"><h3>Banner</h3>${imageUploader('banner_key', f.banner_key ? [f.banner_key] : [], { multi: false, label: 'Upload banner', hint: 'Wide image, around 1600×500', csrf: o.csrf })}</div>
+        <div id="banner"><h3>Home banner (first screen of your app)</h3>${imageUploader('banner_key', f.banner_key ? [f.banner_key] : [], { multi: false, label: 'Upload banner image', hint: 'Shown behind the headline on your app and store home. Wide image, around 1600×900', csrf: o.csrf })}</div>
       </div>
       <div class="grid3 mt"><label class="fld"><span>Theme color</span><span class="colorpick"><input type="color" name="theme_color" value="${f.theme_color}" data-theme-input><code data-theme-code>${f.theme_color}</code></span></label></div>
       <div class="theme-prev" data-theme-prev style="--accent:${f.theme_color}"><span class="tp-btn">Contact supplier</span><span class="tp-tab">Products</span><span class="tp-badge">Verified</span></div>
@@ -137,7 +137,7 @@ export function onboardingBody(o: { step: number; vendor: VendorRow; f: StoreFor
       <div class="sc-savebar"><button class="sc-btn sc-btn-primary sc-btn-lg">Save &amp; continue</button></div></form>` : ''}
   ${o.step === 2 ? html`<form method="post" action="/seller/onboarding/2" class="sc-form sc-card">${csrfInput(o.csrf)}<h2>Make your store recognisable</h2>
       <div class="grid2"><div><h3>Logo</h3>${imageUploader('logo_key', o.f.logo_key ? [o.f.logo_key] : [], { multi: false, label: 'Upload logo', csrf: o.csrf })}</div>
-      <div><h3>Banner</h3>${imageUploader('banner_key', o.f.banner_key ? [o.f.banner_key] : [], { multi: false, label: 'Upload banner', csrf: o.csrf })}</div></div>
+      <div><h3>Home banner</h3>${imageUploader('banner_key', o.f.banner_key ? [o.f.banner_key] : [], { multi: false, label: 'Upload banner image', csrf: o.csrf })}</div></div>
       <div class="sc-savebar"><a class="sc-btn sc-btn-lg" href="/seller/onboarding?step=1">Back</a><button class="sc-btn sc-btn-primary sc-btn-lg">Save &amp; continue</button></div></form>` : ''}
   ${o.step === 3 ? html`<form method="post" action="/seller/onboarding/3" class="sc-form sc-card" data-product-form>${csrfInput(o.csrf)}<h2>Add your first product</h2>
       <label class="fld"><span>Product title *</span><input name="title" required maxlength="140"></label>

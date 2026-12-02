@@ -76,13 +76,16 @@ app.get('/', async (c) => {
     db.prepare(`${SUPPLIER_SELECT} ORDER BY v.verified DESC, v.rating DESC, v.rating_count DESC LIMIT 4`).all<SupplierCardData>(),
   ]);
   const suppliers = await withThumbs(db, sup.results);
+  let hero: { key?: string; headline?: string; sub?: string } = {};
+  try { hero = JSON.parse((await c.env.KV.get('site:hero')) ?? '{}'); } catch { /* default */ }
+  const heroBg = hero.key ? ` style="background-image:linear-gradient(135deg,rgba(1,45,36,.80),rgba(3,60,47,.45)),url('/media/${hero.key}');background-size:cover;background-position:center"` : '';
   const body = html`
 <div class="container">
   <section class="hero" aria-label="Featured">
-    <div class="hero-banner">
+    <div class="hero-banner"${raw(heroBg)}>
       <span class="hero-eyebrow">Verified sourcing, worldwide</span>
-      <h1>Source the <em>finest</em> from verified manufacturers</h1>
-      <p>Millions of ready-to-ship and made-to-order products. Compare tiered prices, chat with suppliers and pay securely with Trade Assurance.</p>
+      ${hero.headline ? html`<h1>${hero.headline}</h1>` : html`<h1>Source the <em>finest</em> from verified manufacturers</h1>`}
+      <p>${hero.sub || 'Millions of ready-to-ship and made-to-order products. Compare tiered prices, chat with suppliers and pay securely with Trade Assurance.'}</p>
       <form class="hero-search" action="/search" method="get"><input type="search" name="q" placeholder="Search products, e.g. leather handbag" aria-label="Search products" enterkeyhint="search"><button type="submit">Search</button></form>
       <div class="row"><a class="btn btn-primary btn-lg" href="/rfq/new">Request for quotation</a><a class="btn btn-outline btn-lg" href="/verified">Verified manufacturers</a></div>
       <div class="hero-pills"><span>${icon('shield')} Escrow protected</span><span>${icon('badge-check')} Audited suppliers</span><span>${icon('truck')} Tracked delivery</span></div>
