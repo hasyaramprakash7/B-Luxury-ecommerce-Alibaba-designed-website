@@ -8,3 +8,5 @@ credentials.local.txt
 seed/out
 seed/photos
 docs/*.local.md
+.env.passwords
+.env.*
