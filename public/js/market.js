@@ -166,7 +166,7 @@
   }
   function loadCartCount() {
     if (!$('[data-cart-count]')) return;
-    fetch('/api/cart/count' + (document.body.getAttribute('data-store') && document.documentElement.classList.contains('vendor-app') ? '?shop=' + encodeURIComponent(document.body.getAttribute('data-store')) : ''), { headers: { accept: 'application/json' }, credentials: 'same-origin' })
+    fetch('/api/cart/count' + (document.body.getAttribute('data-store') && /vendor-(app|scope)/.test(document.documentElement.className) ? '?shop=' + encodeURIComponent(document.body.getAttribute('data-store')) : ''), { headers: { accept: 'application/json' }, credentials: 'same-origin' })
       .then(function (r) { return r.json(); }).then(function (d) { setCartCount(parseInt(d.lines != null ? d.lines : d.count, 10) || 0); }).catch(function () { });
   }
   window.blSetCartCount = setCartCount;
@@ -253,7 +253,7 @@
 /* Cart scope: inside an installed vendor app the cart is that vendor's only; in the B Luxury app / website a vendor store shares the one cart with every vendor. */
 (function () {
   var slug = document.body.getAttribute('data-store');
-  if (!slug || document.documentElement.classList.contains('vendor-app')) return;
+  if (!slug || /vendor-(app|scope)/.test(document.documentElement.className)) return;
   var own = '/' + slug + '/cart';
   document.querySelectorAll('a[href="' + own + '"]').forEach(function (a) { a.setAttribute('href', '/cart'); });
   document.querySelectorAll('input[name=redirect]').forEach(function (i) { if (i.value === own) i.value = '/cart'; });

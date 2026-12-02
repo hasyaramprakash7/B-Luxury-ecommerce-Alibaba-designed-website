@@ -205,7 +205,7 @@ function sellerChrome(o: LayoutOpts, body: string, app: 'seller' | 'admin' | 'sh
 <div class="seller-shell"><aside class="seller-side"><nav class="seller-nav" aria-label="${label}">${nav}${install}</nav></aside><main class="seller-main" id="main">${body}</main></div>`;
 }
 
-const THEME_BOOT = `(function(){try{var t=localStorage.getItem('bl_theme');if(t==='dark'||t==='light')document.documentElement.setAttribute('data-theme',t)}catch(e){}try{var de=document.documentElement,sa=(window.matchMedia&&matchMedia('(display-mode: standalone)').matches)||navigator.standalone;if(sa)de.classList.add('is-app');var seg=location.pathname.split('/')[1]||'';if(/[?&]source=pwa\\b/.test(location.search))sessionStorage.setItem('bl_app',seg||'main');if(sa&&seg&&sessionStorage.getItem('bl_app')===seg)de.classList.add('vendor-app')}catch(e){}})()`;
+const THEME_BOOT = `(function(){try{var t=localStorage.getItem('bl_theme');if(t==='dark'||t==='light')document.documentElement.setAttribute('data-theme',t)}catch(e){}try{var de=document.documentElement,sa=(window.matchMedia&&matchMedia('(display-mode: standalone)').matches)||navigator.standalone;if(sa)de.classList.add('is-app');var seg=location.pathname.split('/')[1]||'';if(/[?&]source=pwa\\b/.test(location.search))sessionStorage.setItem('bl_app',seg||'main');var va=/^bluxury-apps\./.test(location.host)&&seg;if(va)de.classList.add('vendor-scope');if(sa&&seg&&(va||sessionStorage.getItem('bl_app')===seg))de.classList.add('vendor-app')}catch(e){}})()`;
 
 export function layout(o: LayoutOpts): string {
   const chrome = o.chrome || 'market';
