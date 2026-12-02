@@ -121,21 +121,20 @@
   function install(app) {
     app = app || APP;
     if (app !== APP) { location.href = APPS[app].target; return; }
-    if (STORE && !installed && APPS_HOST !== location.host) {
-      // Vendor apps live on their own address (own sign-in, own cart, never mixed with B Luxury).
-      // Inside the installed B Luxury app Chrome captures B Luxury links and never offers installs,
-      // so on Android hand the vendor address to Chrome itself.
-      var path = '/' + STORE.slug + '/?install=1', url = 'https://' + APPS_HOST + path;
-      if (standalone && /android/i.test(ua)) location.href = 'intent://' + APPS_HOST + path + '#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=' + encodeURIComponent(url) + ';end';
-      else if (standalone && !isIOS) w.open(url, '_blank', 'noopener');
-      else location.href = url;
-      return;
-    }
     if (deferred) {
       var p = deferred; deferred = null;
       p.prompt();
       p.userChoice.then(function (r) { if (r && r.outcome === 'accepted') { installed = true; } refresh(); }).catch(function () { refresh(); });
       refresh();
+    } else if (STORE && standalone && !installed && !isIOS && APPS_HOST !== location.host) {
+      // Inside the installed B Luxury app Chrome never offers installs and captures every B Luxury link.
+      // Open this store on the vendor-app address in Chrome itself, where the Install prompt works.
+      var path = '/' + STORE.slug + '/?install=1';
+      if (/android/i.test(ua)) {
+        location.href = 'intent://' + APPS_HOST + path + '#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=' + encodeURIComponent('https://' + APPS_HOST + path) + ';end';
+      } else {
+        w.open('https://' + APPS_HOST + path, '_blank', 'noopener');
+      }
     } else if (!isIOS && !standalone && !waited) {
       // Chrome may fire its install event a moment after load: wait briefly so one tap installs directly
       waited = true;

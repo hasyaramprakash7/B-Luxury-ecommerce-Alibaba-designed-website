@@ -41,8 +41,6 @@ app.use('/seller/*', loadVendor);
 /* ---------- helpers ---------- */
 const nf = (c: C) => c.html('<h1>404 — Not found</h1><p><a href="/seller">Back to Seller Center</a></p>', 404);
 const origin = (c: C) => new URL(c.req.url).origin;
-/** Vendor apps are installed from their own address (own sign-in and cart, separate from B Luxury). */
-const appsOrigin = (c: C) => origin(c).replace('//bluxury-ecommerce-website.', '//bluxury-apps.');
 const flashOf = (c: C) => ({ ok: c.req.query('ok')?.slice(0, 200), err: c.req.query('err')?.slice(0, 200) });
 const intOr = (s: unknown, d: number) => { const n = parseInt(String(s ?? ''), 10); return Number.isFinite(n) ? n : d; };
 const str = (f: FormData, k: string, max = 500) => String(f.get(k) ?? '').trim().slice(0, max);
@@ -65,7 +63,7 @@ const getCats = async (c: C) => (await c.env.DB.prepare('SELECT id, name, parent
 /* ================= My app: install QR + Android package kit ================= */
 const pkgId = (slug: string) => 'com.bluxury.' + (/^[a-z]/.test(slug) ? slug : 's' + slug).replace(/[^a-z0-9]+/g, '_').replace(/_+$/, '');
 function twaConfig(c: C) {
-  const v = vendorOf(c) as VendorRow & { logo_key?: string | null; theme_color?: string | null }, o = appsOrigin(c);
+  const v = vendorOf(c) as VendorRow & { logo_key?: string | null; theme_color?: string | null }, o = origin(c);
   const ext = (v.logo_key || '').split('.').pop()?.toLowerCase();
   const icon = v.logo_key && ext === 'png' ? o + '/media/' + v.logo_key : o + '/icons/shopper-512.png';
   const theme = isHex(v.theme_color) && v.theme_color.toLowerCase() !== '#ff6a00' ? v.theme_color : '#0a5c4c';
@@ -86,7 +84,7 @@ app.get('/seller/app/twa-manifest.json', (c) => {
 });
 app.get('/seller/app', (c) => {
   const { cfg, v, o, pngLogo } = twaConfig(c);
-  const link = `${o}/${v.slug}/`;
+  const link = `${o}/${v.slug}`;
   const pwab = 'https://www.pwabuilder.com/reportcard?site=' + encodeURIComponent(link);
   const body = html`<div class="s-head"><h1>My app</h1><p class="muted">Your store is its own installable app, with your logo, only your products, its own cart and its own menu. Shoppers never see the B Luxury marketplace inside it.</p></div>
   <div class="s-grid2">

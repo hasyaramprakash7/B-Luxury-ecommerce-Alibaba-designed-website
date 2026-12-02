@@ -66,9 +66,7 @@ async function notify(c: C, userId: number, kind: string, body: string, link: st
 const softCsrf: MiddlewareHandler<AppEnv> = async (c, next) => (c.var.user ? csrfCheck(c, next) : next());
 
 /* --------------------------------------------------------------------- cart */
-/** Vendor apps (the bluxury-apps address) keep a cart of their own, never mixed with the B Luxury cart. */
-const cartSpace = (c: C) => (/^bluxury-apps\./.test(new URL(c.req.url).host) ? ':apps' : '');
-function cartStub(c: C, name: string) { return c.env.CART.get(c.env.CART.idFromName(name + cartSpace(c))); }
+function cartStub(c: C, name: string) { return c.env.CART.get(c.env.CART.idFromName(name)); }
 async function call<T = any>(stub: DurableObjectStub, path: string, body?: unknown): Promise<T> {
   const r = await stub.fetch('https://do' + path, body === undefined ? undefined : { method: 'POST', body: JSON.stringify(body), headers: { 'content-type': 'application/json' } });
   return (await r.json()) as T;
