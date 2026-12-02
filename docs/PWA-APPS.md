@@ -1,35 +1,53 @@
 # Installable apps (PWA)
 
-B Luxury ships as **three separate installable apps**, all served by the same Worker.
+B Luxury ships as **three marketplace apps** plus **one app per vendor**. The main Worker serves all of them. A small second Worker (`apps-worker/`) gives vendor apps their own address.
 
-| App | Audience | Name | Manifest | Scope / start | Icon |
-|---|---|---|---|---|---|
-| Shopper | buyers | B Luxury | `/manifest/shopper.webmanifest` | `/`  → `/?source=pwa` | logo |
-| Seller | businesses selling | B Luxury Seller | `/manifest/seller.webmanifest` | `/seller` → `/seller?source=pwa` | logo + gold “S” ribbon |
-| Admin | platform admins | B Luxury Admin | `/manifest/admin.webmanifest` | `/admin` → `/admin?source=pwa` | darker logo + gold “A” ribbon |
+## Marketplace apps
 
-## How a visitor installs
-* **Download buttons** are in the header (“Get the app”), the footer badges, the home-page banner, the seller and admin sidebars, and the dedicated page **`/apps`** (three cards with *Install*, *Open web version*, *Copy link*, QR code and how-to).
-* **Android / desktop Chrome & Edge:** the *Install* button triggers the browser's install prompt (`beforeinstallprompt`).
-* **iPhone / iPad (Safari):** no prompt exists; the button opens instructions: *Share → Add to Home Screen*.
-* Opening `/seller?install=1` or `/admin?install=1` (the query survives the login redirect) shows an “Install app” banner.
-* Buttons hide automatically once the app is installed (`display-mode: standalone`).
+| App | Audience | Manifest | Scope / start |
+|---|---|---|---|
+| B Luxury (Shopper) | buyers | `/manifest/shopper.webmanifest` | `/` → `/?source=pwa` |
+| B Luxury Seller | businesses | `/manifest/seller.webmanifest` | `/seller` → `/seller?source=pwa` |
+| B Luxury Admin | admins | `/manifest/admin.webmanifest` | `/admin` → `/admin?source=pwa` |
 
-## Service worker (`/sw.js`)
-* Served by the Worker with `Service-Worker-Allowed: /` and `Cache-Control: no-cache`; registered by `public/js/pwa.js` with scope `/`, `/seller` or `/admin`.
-* Strategies: precache `/offline` + core CSS/JS/icons; **network-first** for public HTML with offline fallback; **stale-while-revalidate** for CSS/JS/icons; **cache-first** for `/media/*` (max 120 entries, LRU).
-* Never cached: non-GET, `/api/*`, `/ws/*`, and private areas (`/account`, `/orders`, `/cart`, `/checkout`, `/messages`, `/seller`, `/admin`, login/signup) — they show the offline page when the network is down.
-* Update flow: a new worker waits, the page shows “New version available — Refresh”.
+Install buttons appear in the header ("Get the app"), the footer, the home banner, the seller and admin sidebars, and on `/apps`.
 
-## Icons
-`npm run icons` (`scripts/make-icons.mjs`, uses `sharp`) regenerates `public/icons/`: 192, 512 and maskable-512 per app, `apple-touch-180` per app, and `favicon-32` from `public/img/logo-bluxury.png`.
+## Vendor apps
 
-## Testing checklist (real Chrome/Edge)
-1. Open the site → DevTools → Application → Manifest shows no errors; Service Workers shows *activated*.
-2. `/apps` → *Install Shopper app* installs and opens standalone.
-3. Open `/seller` while signed in as a vendor → install the Seller app; same for `/admin` as an admin.
-4. Toggle offline in DevTools → public pages fall back to `/offline`.
+Every approved store `/<slug>/` is its own installable app:
 
-## Notes
-* The built-in Claude browser pane cannot register service workers, so registration was verified by code review and HTTP checks only — please confirm in your own Chrome.
-* Distinct per-app installs rely on each app's own scope + manifest `id`. If you later want store listings, wrap the PWAs with Bubblewrap/TWA (Play Store) or PWABuilder (Microsoft Store); iOS App Store needs a native wrapper.
+| Part | Where |
+|---|---|
+| Manifest | `/<slug>/manifest.webmanifest`: id `/<slug>/?app=store`, scope `/<slug>/`, start `/<slug>/?source=pwa`, `display: standalone` |
+| Icons | `/<slug>/icons/192.png` and `512.png`: the vendor logo resized by the Images binding, or a generated letter icon (`src/lib/lettericon.ts`) |
+| Chrome | `storeBar` / `storeFooter` in `src/views/layout.ts`: logo and name, store search, cart, menu, bottom tabs Home · Categories · Messages · Cart · Account |
+| Shared pages | cart, checkout, orders, messages, account, login and so on run inside the app at `/<slug>/x/...` (`src/routes/store.ts` proxy plus `src/lib/storeskin.ts`), filtered to this vendor |
+| Home banner | the vendor sets it in Seller center → My store. The B Luxury home banner is set by the main admin in Admin → Homepage banner |
+
+### Install flow (`public/js/pwa.js → install()`)
+1. If Chrome has offered the install (`beforeinstallprompt`), one tap installs the app directly.
+2. In a normal browser tab, the button waits up to about 2 seconds for Chrome's offer.
+3. If Chrome still doesn't offer the install, the store opens on the vendor-app address `bluxury-apps…/<slug>/?install=1`, where Chrome always offers it. This happens inside the installed B Luxury app, or when the B Luxury app already covers the address. Inside the B Luxury app, a new-window link opens real Chrome (tested on Android).
+4. iPhone has no install prompt, so a short guide shows Share → Add to Home Screen.
+
+### Vendor-app address (`apps-worker/`)
+- Forwards every request to the main Worker through a service binding, so the data, logins and pages are the same.
+- Marketplace pages are never shown there: `/cart`, `/search`, `/login`, `/p/<id>` and so on are mapped into the vendor's own pages, based on which store the visitor came from.
+- Deploy it with `cd apps-worker && npx wrangler deploy`.
+
+### Cart rules
+- **B Luxury app and website:** one cart with all vendors.
+- **Vendor app:** the cart icon, badge and Cart tab show only that vendor's lines (`?shop=<slug>`, html class `vendor-app` / `vendor-scope`).
+
+## Updates without reinstalling
+- `/sw.js` gets the deploy's version id appended (the `version_metadata` binding), so every deploy produces a new service worker.
+- The new worker waits (no `skipWaiting`). Inside an installed app the page shows **New version available → Update**. Tapping it activates the worker and reloads.
+- **Inside the B Luxury app** only one update button shows, for B Luxury: stores browsed there use the main worker, and stray per-store workers are removed.
+- **Inside a vendor app** the vendor's own update button shows.
+- **In a normal browser tab** updates apply quietly, with no button.
+
+## Service worker strategies
+Precache `/offline` and core CSS/JS/icons. Public HTML is **network-first** with an offline fallback. CSS/JS/icons use **stale-while-revalidate**, and `/media/*` is **cache-first** (LRU, 120 entries). Non-GET requests, `/api/*`, `/ws/*` and private pages are never cached.
+
+## Play Store (optional)
+Seller center → **My app** has the store link, a QR code, a PWABuilder link and a downloadable `twa-manifest.json` for Bubblewrap. Building and signing the `.aab` takes a Google Play developer account.
