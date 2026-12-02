@@ -15,6 +15,9 @@ export interface Env {
   SITE_NAME: string;
   ENVIRONMENT: string;
   TURNSTILE_SECRET?: string;
+  /** Shared password of the seeded DEMO accounts, shown only to the main admin. Set with: wrangler secret put DEMO_PASSWORD */
+  DEMO_PASSWORD?: string;
+  DEMO_ADMIN_PASSWORD?: string;
 }
 
 export interface SessionUser {

@@ -50,7 +50,9 @@ export function businessesView(rows: BizRow[], tab: BizTab, q: string, counts: R
     <td data-label="State">${pill(bizState(v))}</td><td data-label="Created">${v.created_at}</td>
     <td class="acts" data-label="Actions">
       ${v.approval_status !== 'approved' ? act(`/admin/main/businesses/${v.id}/approve`, csrf, 'Approve', 'primary') : ''}
-      <a class="btn-link" href="/admin/main/businesses/${v.id}">Details</a></td></tr>`)}</tbody></table></div>`
+      <a class="btn-link" href="/admin/main/businesses/${v.id}">Details</a>
+      <details class="adm-inline"><summary>Delete</summary><form method="post" action="/admin/main/businesses/${v.id}/remove">${csrfInput(csrf)}
+        <input name="confirm" autocomplete="off" required placeholder="type ${v.slug}" aria-label="Type the store slug to confirm deletion"><button class="danger">Delete forever</button></form></details></td></tr>`)}</tbody></table></div>`
     : html`<p class="adm-empty">No businesses in this view.</p>`}${pg}`;
 }
 
@@ -144,6 +146,24 @@ export function usersView(rows: UserRow[], role: string, q: string, csrf: string
       ${u.role === 'vendor' && u.slug ? html`<a class="btn-link" href="/admin/main/businesses?q=${u.slug}&status=all">Business</a>` : html`<details class="adm-inline"><summary>Remove</summary><form method="post" action="/admin/main/users/${u.id}/remove">${csrfInput(csrf)}
         <input name="confirm" autocomplete="off" required placeholder="type ${u.username}" aria-label="Type the username to confirm"><button class="danger">Delete</button></form></details>`}
     </td></tr>`)}</tbody></table></div>` : html`<p class="adm-empty">No users found.</p>`}${pg}`;
+}
+
+// ───────── demo logins (main admin only) ─────────
+export interface DemoAccount { email: string; username: string; role: string; slug: string | null; company: string | null }
+/** Shows the shared password of the DEMO accounts only (supplied via Worker secrets). Real users' passwords are never readable. */
+export function credentialsView(rows: DemoAccount[], demoPw: string | undefined, adminPw: string | undefined, origin: string): SafeHtml {
+  const pw = (p: string | undefined) => (p ? html`<code class="adm-pw">${p}</code>` : html`<em>not configured (set the Worker secret)</em>`);
+  return html`<section class="adm-note"><p><strong>Demo accounts only.</strong> These are the sample logins created by the seed script. Real businesses and buyers choose their own passwords, which are stored as one-way hashes and can never be displayed. Delete the demo businesses from the Businesses page before real launch.</p></section>
+  <section><h2>Shared demo passwords</h2>
+    <table class="adm-table"><tbody>
+      <tr><th>Demo buyers and vendors (<code>@demo.test</code>)</th><td>${pw(demoPw)}</td></tr>
+      <tr><th>Demo staff admin (<code>admin@bluxury.test</code>)</th><td>${pw(adminPw)}</td></tr>
+      <tr><th>Main admin</th><td>Username <code>78938284668</code> (password set by you; stored only as a hash)</td></tr>
+    </tbody></table></section>
+  <section><h2>Demo accounts</h2>
+    <div class="adm-scroll"><table class="adm-table cards"><thead><tr><th>Email</th><th>Username</th><th>Role</th><th>Store</th></tr></thead><tbody>
+    ${rows.map((r) => html`<tr><td data-label="Email">${r.email}</td><td data-label="Username">${r.username}</td><td data-label="Role">${r.role}</td>
+      <td data-label="Store">${r.slug ? html`<a href="${origin}/${r.slug}">/${r.slug}</a>${r.company ? html`<br><small>${r.company}</small>` : ''}` : ''}</td></tr>`)}</tbody></table></div></section>`;
 }
 
 export { pager, sel };

@@ -9,7 +9,7 @@ import { notify, generatePassword, revokeUserSessions } from '../lib/approval';
 import { adminPage, auditTable, pager, type AuditRow } from '../views/admin';
 import {
   overviewView, businessesView, businessDetailView, adminsView, createAdminView, secretView, usersView,
-  BIZ_TABS, type BizRow, type BizDetail, type BizTab, type AdminRow, type UserRow, type MainStats,
+  BIZ_TABS, credentialsView, type DemoAccount, type BizRow, type BizDetail, type BizTab, type AdminRow, type UserRow, type MainStats,
 } from '../views/admin/main';
 
 const app = new Hono<AppEnv>();
@@ -319,6 +319,16 @@ app.get('/admin/main/audit', async (c) => {
   const pg = pageOf(c);
   const rows = await recentAudit(c, PAGE + 1, (pg - 1) * PAGE);
   return page(c, 'Audit log', '/admin/main/audit', html`${auditTable(rows.slice(0, PAGE))}${pager('/admin/main/audit', pg, rows.length > PAGE)}`);
+});
+
+// ───────── demo logins ─────────
+app.get('/admin/main/credentials', async (c) => {
+  const rows = (await c.env.DB.prepare(`SELECT u.email, u.username, u.role, v.slug, v.company_name AS company
+      FROM users u LEFT JOIN vendors v ON v.user_id=u.id
+      WHERE u.email LIKE '%@demo.test' OR u.email='admin@bluxury.test' ORDER BY u.role, u.id`).all<DemoAccount>()).results ?? [];
+  await audit(c, 'credentials.view', 'page', 'demo');
+  c.header('Cache-Control', 'no-store');
+  return page(c, 'Demo logins', '/admin/main/credentials', credentialsView(rows, c.env.DEMO_PASSWORD, c.env.DEMO_ADMIN_PASSWORD, new URL(c.req.url).origin));
 });
 
 export default app;

@@ -89,3 +89,7 @@ a.kpi:hover { border-color: var(--gold, #b78d44); }
   .adm-toast { left: 16px; right: 16px; max-width: none; }
 }
 @media (prefers-reduced-motion: reduce) { .adm-toast { transition: none; } }
+
+/* demo logins page */
+.adm-pw { font-size: 1.05rem; padding: 6px 10px; border-radius: 8px; background: var(--gold-50, #fbf5e8); border: 1px solid var(--gold, #b78d44); user-select: all; word-break: break-all; }
+.adm-note { padding: 14px 16px; border-left: 3px solid var(--gold, #b78d44); background: var(--gold-50, #fbf5e8); border-radius: 10px; margin-bottom: 16px; }
