@@ -1,7 +1,7 @@
 // Public vendor storefront views (A3).
 import { html, raw, esc, SafeHtml } from '../../lib/html';
 import { layout } from '../layout';
-import { productCard, imgUrl, ratingStars, icon, type ProductCardData } from '../ui';
+import { productCard, imgUrl, ratingStars, icon, categoryIcon, type ProductCardData } from '../ui';
 import type { SessionUser } from '../../types';
 
 export interface StoreVendor {
@@ -43,6 +43,7 @@ function header(c: Ctx, tab: Tab, q = ''): SafeHtml {
   const v = c.v, b = '/' + v.slug;
   const yrs = years(v);
   const tabs: [Tab, string, string][] = [['home', b, 'Home'], ['products', b + '/products', 'Products'], ['profile', b + '/profile', 'Company profile'], ['custom', b + '/custom', 'Customized service'], ['reviews', b + '/reviews', 'Reviews'], ['contact', b + '/contact', 'Contact']];
+  if (tab !== 'profile') return html`<div class="st-compact"><div class="container st-navrow"><nav class="st-nav" aria-label="Store"><div class="st-nav-links">${tabs.map(([k, href, label]) => html`<a href="${href}" class="${k === tab ? 'on' : ''}" ${k === tab ? raw('aria-current="page"') : ''}>${label}</a>`)}</div></nav></div></div>`;
   return html`
   <div class="st-banner" ${v.banner_key ? raw(`style="background-image:url('${esc(imgUrl(v.banner_key))}')"`) : ''}><div class="st-banner-fade"></div></div>
   <header class="st-head"><div class="container st-head-in">
@@ -91,25 +92,51 @@ function sidebar(c: Ctx, active = ''): SafeHtml {
 
 const grid = (ps: ProductCardData[], slug: string) => html`<div class="st-grid">${ps.map((p) => productCard(p, { store: slug }))}</div>`;
 
-export function homePage(c: Ctx, featured: ProductCardData[], newest: ProductCardData[]): string {
-  const v = c.v, b = '/' + v.slug, certs = certsOf(v);
+const pgrid = (ps: ProductCardData[], slug: string) => html`<div class="pgrid">${ps.map((p) => productCard(p, { store: slug }))}</div>`;
+const sHead = (title: string, href?: string, label = 'View more') => html`<div class="section-head"><h2>${title}</h2>${href ? html`<a href="${href}">${label} &rsaquo;</a>` : ''}</div>`;
+
+/** Store home: same look and flow as the B Luxury front page, but only this vendor's brand, categories and products. */
+export function homePage(c: Ctx, featured: ProductCardData[], newest: ProductCardData[], custom: ProductCardData[] = []): string {
+  const v = c.v, b = '/' + v.slug, certs = certsOf(v), u = c.user;
+  const bg = v.banner_key ? ` style="background-image:linear-gradient(135deg,rgba(1,45,36,.82),rgba(3,60,47,.55)),url('${esc(imgUrl(v.banner_key))}');background-size:cover;background-position:center"` : '';
   const body = html`
-  <section class="st-hero"><div><span class="st-kicker">${v.business_type ?? 'Supplier'}${where(v) ? ' · ' + where(v) : ''}</span><h2>${v.tagline || 'Welcome to ' + v.company_name}</h2>
-    ${v.description ? html`<p>${v.description.slice(0, 220)}${v.description.length > 220 ? '…' : ''}</p>` : ''}
-    <div class="st-hero-act"><a class="btn btn-primary" href="${b}/products">Browse products</a><a class="btn" href="${b}/custom">Customized service</a></div></div>
-    <ul class="st-facts">${years(v) ? html`<li><b>${years(v)}</b><span>years in business</span></li>` : ''}${v.employees ? html`<li><b>${v.employees}</b><span>staff</span></li>` : ''}
-      ${v.response_hours != null ? html`<li><b>≤${Math.round(v.response_hours)}h</b><span>response time</span></li>` : ''}${v.on_time_rate ? html`<li><b>${Math.round(v.on_time_rate)}%</b><span>on-time delivery</span></li>` : ''}</ul>
-  </section>
-  <div class="st-cols">
-    ${sidebar(c)}
-    <div class="st-content">
-      <section><div class="st-sec-h"><h2>Featured products</h2><a href="${b}/products?sort=popular">View all</a></div>
-        ${featured.length ? grid(featured, v.slug) : html`<div class="st-empty">${icon('box')}<p>This supplier has not published products yet.</p></div>`}</section>
-      ${newest.length ? html`<section><div class="st-sec-h"><h2>New arrivals</h2><a href="${b}/products?sort=new">View all</a></div>${grid(newest, v.slug)}</section>` : ''}
-      ${certs.length ? html`<section><div class="st-sec-h"><h2>Certificates</h2></div><ul class="st-certs">${certs.map((x) => html`<li><span aria-hidden="true">${icon('badge-check')}</span>${x}</li>`)}</ul></section>` : ''}
-      <section class="st-about"><div class="st-sec-h"><h2>About ${v.company_name}</h2><a href="${b}/profile">Full profile</a></div><p>${(v.description || 'No company description yet.').slice(0, 500)}</p></section>
+  <section class="hero" aria-label="Featured">
+    <div class="hero-banner"${raw(bg)}>
+      <span class="hero-eyebrow">${v.business_type ?? 'Official store'}${where(v) ? ' · ' + where(v) : ''}</span>
+      <h1>${v.tagline || v.company_name}</h1>
+      ${v.description ? html`<p>${v.description.slice(0, 200)}${v.description.length > 200 ? '…' : ''}</p>` : ''}
+      <form class="hero-search" action="${b}/products" method="get"><input type="search" name="q" placeholder="Search ${v.company_name}" aria-label="Search this store" enterkeyhint="search"><button type="submit">Search</button></form>
+      <div class="row"><a class="btn btn-primary btn-lg" href="${b}/products">Shop all products</a><a class="btn btn-outline btn-lg" href="${b}/x/messages/start?vendor=${v.id}">${icon('msg')} Chat now</a></div>
+      <div class="hero-pills">${v.trade_assurance ? html`<span>${icon('shield')} Escrow protected</span>` : ''}${v.verified ? html`<span>${icon('badge-check')} Verified supplier</span>` : ''}<span>${icon('truck')} Tracked delivery</span></div>
     </div>
-  </div>`;
+    <aside class="hero-side">
+      <div class="card">
+        ${u ? html`<div class="welcome"><span class="avatar">${(u.full_name || u.username).charAt(0).toUpperCase()}</span><div><b>Hi, ${u.full_name || u.username}</b><div class="small muted">Welcome back</div></div></div>
+          <div class="row"><a class="btn btn-sm" href="${b}/x/orders">Orders</a><a class="btn btn-sm" href="${b}/x/messages">Messages</a><a class="btn btn-sm" href="${b}/x/wishlist">Wishlist</a></div>`
+        : html`<div class="welcome"><span class="avatar">${initial(v)}</span><div><b>Welcome to ${v.company_name}</b><div class="small muted">Join to chat, order and track</div></div></div>
+          <div class="row"><a class="btn btn-primary btn-sm" href="${b}/x/signup?next=${encodeURIComponent(b)}">Create account</a><a class="btn btn-outline btn-sm" href="${b}/x/login?next=${encodeURIComponent(b)}">Sign in</a></div>`}
+      </div>
+      <div class="card"><div class="panel-title">${icon('msg')} Talk to us</div><p class="small muted">Ask for samples, custom branding or bulk pricing.</p><a class="btn btn-outline btn-sm" href="${b}/contact">Send an inquiry</a></div>
+      ${v.rating ? html`<div class="card"><div class="panel-title">${icon('badge-check')} Rated by buyers</div><div>${ratingStars(v.rating, v.rating_count)}</div><a class="btn btn-sm" href="${b}/reviews" style="margin-top:8px">Read reviews</a></div>` : ''}
+    </aside>
+  </section>
+
+  <section class="trust-strip" aria-label="Why buy here">
+    <div>${icon('shield')}<p style="margin:0"><b>Secure payments</b><span>Escrow until delivery</span></p></div>
+    <div>${icon('badge-check')}<p style="margin:0"><b>${v.verified ? 'Verified supplier' : 'Trusted supplier'}</b><span>${years(v) ? years(v) + ' years in business' : 'Official store'}</span></p></div>
+    <div>${icon('truck')}<p style="margin:0"><b>Tracked shipping</b><span>${v.on_time_rate ? Math.round(v.on_time_rate) + '% on-time' : 'Factory to your door'}</span></p></div>
+    <div>${icon('msg')}<p style="margin:0"><b>Fast replies</b><span>${v.response_hours != null ? 'Within ' + Math.round(v.response_hours) + 'h' : 'Chat any time'}</span></p></div>
+  </section>
+
+  ${c.cats.length ? html`<section class="section">${sHead('Shop by category', b + '/products', 'All products')}
+    <div class="cat-icons">${c.cats.slice(0, 20).map((k) => html`<a class="cat-ic" href="${b}/products/${k.slug}"><span class="ci">${categoryIcon(k.slug)}</span><span>${k.name}</span></a>`)}</div></section>` : ''}
+
+  <section class="section">${sHead('Best sellers', b + '/products?sort=popular')}
+    ${featured.length ? pgrid(featured, v.slug) : html`<div class="st-empty">${icon('box')}<p>New products are coming soon.</p></div>`}</section>
+  ${newest.length ? html`<section class="section">${sHead('New arrivals', b + '/products?sort=new')}${pgrid(newest, v.slug)}</section>` : ''}
+  ${custom.length ? html`<section class="section">${sHead('Customizable products', b + '/custom', 'See all')}${pgrid(custom, v.slug)}</section>` : ''}
+  ${certs.length ? html`<section class="section">${sHead('Certificates')}<ul class="st-certs">${certs.map((x) => html`<li><span aria-hidden="true">${icon('badge-check')}</span>${x}</li>`)}</ul></section>` : ''}
+  <section class="section st-about">${sHead('About ' + v.company_name, b + '/profile', 'Full profile')}<p>${(v.description || 'No company description yet.').slice(0, 500)}</p></section>`;
   return shell(c, { tab: 'home', title: v.company_name, body });
 }
 

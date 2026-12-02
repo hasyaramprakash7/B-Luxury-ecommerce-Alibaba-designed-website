@@ -65,7 +65,7 @@ export function storeBar(o: LayoutOpts): string {
 export function storeFooter(o: LayoutOpts): string {
   const s = o.store!, b = '/' + s.slug, x = b + '/x';
   return `<footer class="footer footer-slim"><div class="container footer-bottom" style="border:0;margin:0;padding:0"><span>&copy; ${esc(s.name)}</span><span><a href="${esc(b)}/contact">Contact</a><span class="web-only"> &middot; Powered by <a href="/?home">B Luxury</a></span></span></div></footer>
-<nav class="bottomnav store-tabs" aria-label="Store"><a href="${esc(b)}" data-nav="home">${icon('home')}<span>Home</span></a><a href="${esc(b)}/products" data-nav="products">${icon('grid')}<span>Products</span></a><a href="${esc(b)}/cart" data-nav="cart">${icon('cart')}<span>Cart</span><span class="count" data-cart-count hidden></span></a><a href="${esc(x)}/orders" data-nav="orders">${icon('orders')}<span>Orders</span></a><a href="${esc(x)}/account" data-nav="account">${icon('user')}<span>Account</span></a></nav>`;
+<nav class="bottomnav store-tabs" aria-label="Store"><a href="${esc(b)}" data-nav="home">${icon('home')}<span>Home</span></a><a href="${esc(b)}/products" data-nav="categories">${icon('grid')}<span>Categories</span></a><a href="${esc(x)}/messages" data-nav="messages">${icon('msg')}<span>Messages</span></a><a href="${esc(b)}/cart" data-nav="cart">${icon('cart')}<span>Cart</span><span class="count" data-cart-count hidden></span></a><a href="${esc(x)}/account" data-nav="account">${icon('user')}<span>Account</span></a></nav>`;
 }
 
 const str = (v: SafeHtml | string | undefined) => (v instanceof SafeHtml ? v.value : v == null ? '' : esc(v));

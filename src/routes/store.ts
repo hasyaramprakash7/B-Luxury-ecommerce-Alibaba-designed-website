@@ -80,11 +80,12 @@ const intOr = (s: unknown, d: number) => { const n = parseInt(String(s ?? ''), 1
 const home = async (c: C) => {
   const x = CTX.get(c.req.raw); if (!x) return c.notFound();
   const db = c.env.DB;
-  const [featured, newest] = await Promise.all([
+  const [featured, newest, custom] = await Promise.all([
     db.prepare(SELECT(c, 'ORDER BY p.sold_count DESC, p.id DESC LIMIT 8')).bind(x.v.id).all<ProductCardData>(),
     db.prepare(SELECT(c, 'ORDER BY p.id DESC LIMIT 4')).bind(x.v.id).all<ProductCardData>(),
+    db.prepare(SELECT(c, 'AND p.customizable=1 ORDER BY p.sold_count DESC LIMIT 4')).bind(x.v.id).all<ProductCardData>(),
   ]);
-  return c.html(homePage(x, featured.results, newest.results));
+  return c.html(homePage(x, featured.results, newest.results, custom.results));
 };
 app.get('/:slug', home);
 app.get('/:slug/', home);
