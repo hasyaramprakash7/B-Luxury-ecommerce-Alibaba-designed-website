@@ -6,3 +6,4 @@ dist
 *.log
 credentials.local.txt
 seed/out
+seed/photos
