@@ -98,7 +98,11 @@ const sHead = (title: string, href?: string, label = 'View more') => html`<div c
 /** Store home: same look and flow as the B Luxury front page, but only this vendor's brand, categories and products. */
 export function homePage(c: Ctx, featured: ProductCardData[], newest: ProductCardData[], custom: ProductCardData[] = []): string {
   const v = c.v, b = '/' + v.slug, certs = certsOf(v), u = c.user;
-  const bg = v.banner_key ? ` style="background-image:linear-gradient(135deg,rgba(1,45,36,.82),rgba(3,60,47,.55)),url('${esc(imgUrl(v.banner_key))}');background-size:cover;background-position:center"` : '';
+  // the big home card uses the vendor's chosen colour (B Luxury emerald when none is set)
+  const ca = customAccent(v), dark = ca ? `color-mix(in srgb,${ca} 70%,#000)` : '';
+  const shade = ca ? `linear-gradient(135deg,color-mix(in srgb,${dark} 88%,transparent),color-mix(in srgb,${ca} 58%,transparent))` : 'linear-gradient(135deg,rgba(1,45,36,.82),rgba(3,60,47,.55))';
+  const bg = v.banner_key ? ` style="background-image:${shade},url('${esc(imgUrl(v.banner_key))}');background-size:cover;background-position:center"`
+    : ca ? ` style="background:radial-gradient(circle at 88% 12%,rgba(241,197,108,.30) 0,transparent 42%),linear-gradient(135deg,${dark} 0%,${ca} 100%)"` : '';
   const body = html`
   ${v.banner_key ? html`<a class="top-banner" href="${b}/products" aria-label="${v.company_name}: shop all products"><img src="${imgUrl(v.banner_key)}" alt="" fetchpriority="high"></a>` : ''}
   <section class="hero" aria-label="Featured">
