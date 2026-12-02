@@ -206,8 +206,11 @@
   w.addEventListener('online', function () { offlineToast && offlineToast.remove(); offlineToast = null; toast('Back online'); });
 
   // ---------- service worker
+  // A store opened inside the installed B Luxury app belongs to B Luxury: one service worker, one update button.
+  var inMainApp = !!STORE && standalone && !installed;
   function swScope() {
-    if (STORE) return '/' + STORE.slug + '/';
+    if (STORE && !inMainApp) return '/' + STORE.slug + '/';
+    if (STORE) return '/';
     var p = location.pathname;
     if (p === '/admin' || p.indexOf('/admin/') === 0) return '/admin';
     if (p === '/seller' || p.indexOf('/seller') === 0) return '/seller';
@@ -216,7 +219,12 @@
   var updateBar;
   function showUpdate(reg) {
     if (updateBar) return;
-    var name = (STORE && STORE.name) || (APPS[APP] && APPS[APP].name) || 'the app';
+    if (!standalone) {
+      // plain browser tab: apply quietly, no button (update buttons are for installed apps only)
+      if (reg.waiting) { quiet = true; reg.waiting.postMessage('SKIP_WAITING'); }
+      return;
+    }
+    var name = inMainApp ? APPS.shopper.name : (STORE && STORE.name) || (APPS[APP] && APPS[APP].name) || 'the app';
     updateBar = d.createElement('div');
     updateBar.className = 'pwa-update'; updateBar.setAttribute('role', 'status');
     var t = d.createElement('span'); t.innerHTML = '<b>New version available</b><br><small>Update ' + name.replace(/[<>&]/g, '') + ' to get the latest features.</small>';
@@ -231,13 +239,19 @@
     updateBar.appendChild(t); updateBar.appendChild(b); updateBar.appendChild(x); d.body.appendChild(updateBar);
   }
   if ('serviceWorker' in nav) {
-    var reloading = false;
+    var reloading = false, quiet = false;
     nav.serviceWorker.addEventListener('controllerchange', function () {
-      if (reloading || !w.__pwaHadController) return;
+      if (reloading || quiet || !w.__pwaHadController) return;
       reloading = true; location.reload();
     });
     w.__pwaHadController = !!nav.serviceWorker.controller;
     var reg = function () {
+      if (inMainApp && nav.serviceWorker.getRegistrations) {
+        // drop per-store workers picked up while browsing stores in the B Luxury app (the store's own app re-registers its own)
+        nav.serviceWorker.getRegistrations().then(function (rs) {
+          rs.forEach(function (x) { var sp = new URL(x.scope).pathname; if (sp !== '/' && sp.indexOf('/admin') !== 0 && sp.indexOf('/seller') !== 0) x.unregister(); });
+        }).catch(function () {});
+      }
       nav.serviceWorker.register('/sw.js', { scope: swScope() }).then(function (r) {
         if (r.waiting && nav.serviceWorker.controller) showUpdate(r);
         d.addEventListener('visibilitychange', function () { if (d.visibilityState === 'visible') r.update().catch(function () {}); });
