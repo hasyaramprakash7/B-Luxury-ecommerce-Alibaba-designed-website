@@ -191,7 +191,7 @@ export function layout(o: LayoutOpts): string {
   const body = str(o.body);
   const brand = color(o.themeColor);
   const desc = o.description || 'B Luxury: source from verified manufacturers and wholesalers. Compare prices, request quotes and order with Trade Assurance.';
-  const title = o.title.includes('B Luxury') ? o.title : o.title + ' | B Luxury';
+  const title = o.store ? o.title.replace(/s*[|—-]s*B Luxurys*$/, '') : o.title.includes('B Luxury') ? o.title : o.title + ' | B Luxury';
   let inner: string;
   if (chrome === 'market') {
     inner = String(marketHeader(o)) + `<main id="main">${body}</main>` + String(marketFooter());
@@ -200,7 +200,7 @@ export function layout(o: LayoutOpts): string {
   } else if (chrome === 'store') {
     inner = o.store
       ? `${storeBar(o)}<main id="main">${body}</main>
-<footer class="footer footer-slim"><div class="container footer-bottom" style="border:0;margin:0;padding:0"><span>&copy; ${esc(o.store.name)} &middot; Secure checkout with Trade Assurance</span><span>Powered by <a href="/">B Luxury</a> &middot; <a href="/${esc(o.store.slug)}/contact">Contact</a></span></div></footer>`
+<footer class="footer footer-slim"><div class="container footer-bottom" style="border:0;margin:0;padding:0"><span>&copy; ${esc(o.store.name)}</span><span><a href="/${esc(o.store.slug)}/contact">Contact</a> &middot; Powered by <a href="/">B Luxury</a></span></div></footer>`
       : `<div class="store-bar"><div class="container"><span>${String(logo())}</span><span class="store-bar-links"><a href="/">Marketplace</a> &middot; <a href="/rfq/new">RFQ</a> &middot; ${o.user ? `<a href="/account">${esc(o.user.username)}</a>` : '<a href="/login">Sign in</a>'}</span></div></div><main id="main">${body}</main>
 <footer class="footer footer-slim"><div class="container footer-bottom" style="border:0;margin:0;padding:0"><span>Powered by <a href="/">B Luxury</a> &middot; Protected by Trade Assurance</span><span><a href="/help">Help</a> &middot; <a href="/apps">Get the app</a></span></div></footer>`;
   } else {

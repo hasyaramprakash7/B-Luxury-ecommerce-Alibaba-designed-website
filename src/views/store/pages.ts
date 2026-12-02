@@ -72,10 +72,10 @@ function header(c: Ctx, tab: Tab, q = ''): SafeHtml {
 
 export function shell(c: Ctx, o: { tab: Tab; title: string; description?: string; body: SafeHtml; q?: string; canonicalPath?: string }): string {
   const v = c.v, url = c.origin + (o.canonicalPath ?? '/' + v.slug);
-  const desc = (o.description || v.tagline || v.description || `${v.company_name} on B Luxury`).replace(/\s+/g, ' ').slice(0, 200);
+  const desc = (o.description || v.tagline || v.description || `Shop ${v.company_name}`).replace(/\s+/g, ' ').slice(0, 200);
   const img = v.banner_key ? c.origin + imgUrl(v.banner_key) : v.logo_key ? c.origin + imgUrl(v.logo_key) : '';
   const head = raw(`<link rel="stylesheet" href="/css/store.css">
-<meta property="og:type" content="website"><meta property="og:site_name" content="B Luxury"><meta property="og:title" content="${esc(o.title)}"><meta property="og:description" content="${esc(desc)}"><meta property="og:url" content="${esc(url)}">${img ? `<meta property="og:image" content="${esc(img)}">` : ''}
+<meta property="og:type" content="website"><meta property="og:site_name" content="${esc(v.company_name)}"><meta property="og:title" content="${esc(o.title)}"><meta property="og:description" content="${esc(desc)}"><meta property="og:url" content="${esc(url)}">${img ? `<meta property="og:image" content="${esc(img)}">` : ''}
 <meta name="twitter:card" content="${img ? 'summary_large_image' : 'summary'}">`);
   const ca = customAccent(v);
   const body = html`<div class="st" ${ca ? raw(`style="--brand:${esc(ca)};--st-accent:${esc(ca)}"`) : ''}>${header(c, o.tab, o.q)}<div class="container st-body">${o.body}</div></div>`;
@@ -111,7 +111,7 @@ export function homePage(c: Ctx, featured: ProductCardData[], newest: ProductCar
       <section class="st-about"><div class="st-sec-h"><h2>About ${v.company_name}</h2><a href="${b}/profile">Full profile</a></div><p>${(v.description || 'No company description yet.').slice(0, 500)}</p></section>
     </div>
   </div>`;
-  return shell(c, { tab: 'home', title: `${v.company_name} — B Luxury`, body });
+  return shell(c, { tab: 'home', title: v.company_name, body });
 }
 
 export function productsPage(c: Ctx, o: { products: ProductCardData[]; total: number; page: number; pages: number; q: string; sort: string; category?: { slug: string; name: string } | null }): string {

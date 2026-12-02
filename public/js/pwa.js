@@ -61,7 +61,7 @@
   }
 
   // ---------- visibility of install controls
-  function canInstallHere() { return !!deferred || (isIOS && !installed); }
+  function canInstallHere() { return !!deferred || (isIOS && !installed) || (!!STORE && !installed); }
   function refresh() {
     var els = d.querySelectorAll('[data-install]');
     for (var i = 0; i < els.length; i++) els[i].hidden = installed || !canInstallHere();
@@ -100,7 +100,7 @@
     sheet = d.createElement('div');
     sheet.className = 'pwa-sheet-wrap';
     sheet.innerHTML = '<div class="pwa-sheet-bg" data-close></div><div class="pwa-sheet" role="dialog" aria-modal="true" aria-labelledby="pwa-sheet-t">' +
-      '<img src="/icons/' + app + '-192.png" width="56" height="56" alt="" class="pwa-sheet-icon">' +
+      '<img src="' + ((app === 'store' && d.querySelector('link[rel="icon"]')) ? d.querySelector('link[rel="icon"]').getAttribute('href') : '/icons/' + app + '-192.png') + '" width="56" height="56" alt="" class="pwa-sheet-icon">' +
       '<h2 id="pwa-sheet-t">Install ' + name + '</h2><ol>' + steps.map(function (s) { return '<li>' + s + '</li>'; }).join('') + '</ol>' +
       '<button type="button" class="btn btn-primary pwa-sheet-ok" data-close>Got it</button></div>';
     d.body.appendChild(sheet);
