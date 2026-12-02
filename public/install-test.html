@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Open in Chrome test</title>
+<link rel="manifest" href="/manifest/shopper.webmanifest">
+<style>
+body{font:16px/1.45 system-ui,sans-serif;margin:0;padding:20px 16px;background:#f6f3ec;color:#012d24}
+h1{font-size:20px;margin:0 0 6px}p{margin:0 0 16px;color:#3d5a52}
+a{display:block;margin:0 0 12px;padding:16px;border-radius:12px;background:#033c2f;color:#fff;text-decoration:none;font-weight:600}
+a small{display:block;font-weight:400;color:#c9ddd5;margin-top:2px}
+</style></head><body>
+<h1>Which button opens real Chrome?</h1>
+<p>Open this page inside the installed B Luxury app. Tap each button. Real Chrome has its own address bar and tabs, not an ✕ at the top left. Note the letter that works, then come back to the B Luxury app.</p>
+<div id="list"></div>
+<script>
+var host = 'bluxury-apps.hasya7893828468.workers.dev';
+var path = '/' + (new URLSearchParams(location.search).get('store') || 'little-orbit-toys') + '/?install=1';
+var url = 'https://' + host + path;
+var ways = [
+  ['A', 'Chrome by package', 'intent://' + host + path + '#Intent;scheme=https;package=com.android.chrome;end'],
+  ['B', 'googlechrome link', 'googlechrome://navigate?url=' + encodeURIComponent(url)],
+  ['C', 'Chrome launcher', 'intent://' + host + path + '#Intent;scheme=https;component=com.android.chrome/com.google.android.apps.chrome.Main;end'],
+  ['D', 'Any browser', 'intent://' + host + path + '#Intent;scheme=https;action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;end'],
+  ['E', 'New window', url]
+];
+var list = document.getElementById('list');
+ways.forEach(function (w) {
+  var a = document.createElement('a');
+  a.href = w[2];
+  if (w[0] === 'E') a.target = '_blank';
+  a.innerHTML = w[0] + '. ' + w[1] + '<small>' + w[2].slice(0, 60).replace(/</g, '&lt;') + '…</small>';
+  list.appendChild(a);
+});
+</script>
+</body></html>
