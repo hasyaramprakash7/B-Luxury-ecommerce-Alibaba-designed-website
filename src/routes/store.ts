@@ -11,6 +11,7 @@ import { cartPage } from '../views/buyer/cart';
 import { cartGroupsFor } from './buyer';
 import { productPage } from './market';
 import { getRoot } from '../lib/root';
+import { letterIconPng } from '../lib/lettericon';
 import { skinLinks, skinPath, authArt, authBrand } from '../lib/storeskin';
 import { storeBar, storeFooter } from '../views/layout';
 import {
@@ -122,16 +123,12 @@ app.get('/:slug/manifest.webmanifest', (c) => {
   const v = x.v, b = '/' + v.slug + '/';
   const ext = (v.logo_key || '').split('.').pop()?.toLowerCase() ?? '';
   const mime = ({ png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', svg: 'image/svg+xml' } as Record<string, string>)[ext];
-  const icons = v.logo_key && mime
-    ? (ext === 'svg'
-      ? [{ src: imgUrl(v.logo_key), sizes: 'any', type: mime, purpose: 'any' }]
-      : [192, 512].map((n) => ({ src: imgUrl(v.logo_key!), sizes: `${n}x${n}`, type: mime, purpose: 'any' })))
-    : [{ src: b + 'icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' }];
+  const icons = [192, 512].map((n) => ({ src: `${b}icons/${n}.png`, sizes: `${n}x${n}`, type: 'image/png', purpose: 'any' }));
   const short = v.company_name.length > 14 ? v.company_name.slice(0, 13).trimEnd() + '…' : v.company_name;
   const body = {
     id: b + '?app=store', name: v.company_name, short_name: short,
     description: (v.tagline || v.description || `Shop ${v.company_name} on B Luxury`).replace(/\s+/g, ' ').slice(0, 200),
-    lang: 'en', dir: 'ltr', start_url: b + '?source=pwa', scope: b, display: 'standalone', display_override: ['standalone', 'minimal-ui'],
+    lang: 'en', dir: 'ltr', start_url: b + '?source=pwa', scope: b, display: 'standalone', display_override: ['standalone'], prefer_related_applications: false,
     orientation: 'any', theme_color: accent(v), background_color: '#ffffff', categories: ['shopping', 'business'], icons,
     shortcuts: [
       { name: 'All products', url: b + 'products?source=pwa' },
@@ -141,6 +138,29 @@ app.get('/:slug/manifest.webmanifest', (c) => {
   };
   return new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/manifest+json; charset=utf-8', 'Cache-Control': 'public, max-age=300' } });
 });
+/* PNG app icons (Chrome only installs a standalone app, with no browser bar, when real PNG icons exist) */
+app.get('/:slug/icons/:file', async (c) => {
+  const x = CTX.get(c.req.raw); if (!x) return c.notFound();
+  const m = /^(192|512)\.png$/.exec(c.req.param('file')); if (!m) return c.notFound();
+  const size = Number(m[1]), v = x.v, origin = new URL(c.req.url).origin;
+  const headers = { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=3600' };
+  const images = c.env.IMAGES, root = getRoot();
+  const raster = async (src: ReadableStream | Blob, pad: boolean) => {
+    const st = src instanceof Blob ? src.stream() : src;
+    const r = await images!.input(st).transform({ width: size, height: size, fit: pad ? 'pad' : 'cover', background: '#ffffff' }).output({ format: 'image/png' });
+    return r.response();
+  };
+  if (images) {
+    try {
+      if (v.logo_key && root) {
+        const lr = await root.fetch(new Request(origin + imgUrl(v.logo_key)), c.env, c.executionCtx);
+        if (lr.ok && lr.body) { const out = await raster(lr.body, true); return new Response(out.body, { headers }); }
+      }
+    } catch { /* fall through to the letter icon */ }
+  }
+  return new Response(await letterIconPng((v.company_name || '?').slice(0, 1), accent(v), size), { headers });
+});
+
 app.get('/:slug/icon.svg', (c) => {
   const x = CTX.get(c.req.raw); if (!x) return c.notFound();
   const ch = esc((x.v.company_name || '?').slice(0, 1).toUpperCase());
@@ -200,7 +220,7 @@ app.all('/:slug/x/*', async (c) => {
   const o = { title: '', body: '', user: x.user, csrf: x.csrf, store };
   let h = skinLinks(await res.text(), slug).replace(/B Luxury/g, () => esc(v.company_name));
   h = h.replace(/<!--bl:hdr-->[\s\S]*?<!--\/bl:hdr-->/, () => storeBar(o)).replace(/<!--bl:ftr-->[\s\S]*?<!--\/bl:ftr-->/, () => storeFooter(o));
-  const icon = store.logo || `/${slug}/icon.svg`;
+  const icon = `/${slug}/icons/192.png`;
   h = h.replace(/<link rel="manifest"[^>]*>/, `<link rel="manifest" href="/${slug}/manifest.webmanifest">`)
     .replace(/<link rel="icon"[^>]*>/, `<link rel="icon" href="${esc(icon)}">`).replace(/<link rel="apple-touch-icon"[^>]*>/, `<link rel="apple-touch-icon" href="${esc(icon)}">`)
     .replace(/<title>([^<]*)<\/title>/, (_m, t) => `<title>${String(t).replace(/\s*[|—-]\s*B Luxury\s*$/, '')}</title>`)

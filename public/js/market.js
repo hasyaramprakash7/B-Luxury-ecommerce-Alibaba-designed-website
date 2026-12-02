@@ -166,7 +166,7 @@
   }
   function loadCartCount() {
     if (!$('[data-cart-count]')) return;
-    fetch('/api/cart/count', { headers: { accept: 'application/json' }, credentials: 'same-origin' })
+    fetch('/api/cart/count' + (document.body.getAttribute('data-store') ? '?shop=' + encodeURIComponent(document.body.getAttribute('data-store')) : ''), { headers: { accept: 'application/json' }, credentials: 'same-origin' })
       .then(function (r) { return r.json(); }).then(function (d) { setCartCount(parseInt(d.lines != null ? d.lines : d.count, 10) || 0); }).catch(function () { });
   }
   window.blSetCartCount = setCartCount;

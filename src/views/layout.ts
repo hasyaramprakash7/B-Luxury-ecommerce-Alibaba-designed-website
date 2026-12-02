@@ -237,7 +237,7 @@ export function layout(o: LayoutOpts): string {
 ${o.csrf ? `<meta name="csrf" content="${esc(o.csrf)}">` : ''}${o.canonical ? `<link rel="canonical" href="${esc(o.canonical)}">` : ''}
 ${o.store
     ? `<link rel="manifest" href="/${esc(o.store.slug)}/manifest.webmanifest">
-<link rel="icon" href="${esc(o.store.logo || '/' + o.store.slug + '/icon.svg')}"><link rel="apple-touch-icon" href="${esc(o.store.logo || '/' + o.store.slug + '/icon.svg')}"><meta name="apple-mobile-web-app-title" content="${esc(o.store.name)}">`
+<link rel="icon" type="image/png" href="/${esc(o.store.slug)}/icons/192.png"><link rel="apple-touch-icon" href="/${esc(o.store.slug)}/icons/192.png"><meta name="apple-mobile-web-app-title" content="${esc(o.store.name)}">`
     : `<link rel="manifest" href="/manifest/${app}.webmanifest">
 <link rel="icon" href="/icons/favicon-32.png" type="image/png" sizes="32x32"><link rel="apple-touch-icon" href="/icons/apple-touch-180.png">`}
 <link rel="stylesheet" href="/css/app.css"><link rel="stylesheet" href="/css/pwa.css">

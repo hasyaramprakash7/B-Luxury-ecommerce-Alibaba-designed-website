@@ -117,6 +117,12 @@ app.get('/cart', async (c) => {
 
 app.get('/api/cart/count', async (c) => {
   const stub = await getCart(c);
+  const shop = shopOf(c);
+  if (shop) {
+    // vendor app: only this store's lines count
+    const g = (await pricedGroups(stub)).find((x) => x.vendor.slug === shop);
+    return c.json({ count: g ? g.units : 0, lines: g ? g.items.length : 0 });
+  }
   return c.json(stub ? await call(stub, '/count') : { count: 0, lines: 0 });
 });
 
