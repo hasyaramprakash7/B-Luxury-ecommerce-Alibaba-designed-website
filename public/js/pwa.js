@@ -144,9 +144,11 @@
       // B Luxury app already covers this address). The vendor-app address always gets Chrome's
       // install, so open the store there.
       var path = '/' + STORE.slug + '/?install=1', url = 'https://' + APPS_HOST + path;
-      if (standalone && /android/i.test(ua)) location.href = 'intent://' + APPS_HOST + path + '#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=' + encodeURIComponent(url) + ';end';
-      else if (standalone) w.open(url, '_blank', 'noopener');
-      else location.href = url;
+      if (standalone) {
+        // a new-window link to the vendor-app address opens real Chrome from the installed B Luxury app (tested on Android)
+        var a = d.createElement('a'); a.href = url; a.target = '_blank'; a.rel = 'noopener';
+        d.body.appendChild(a); a.click(); a.remove();
+      } else location.href = url;
       return;
     }
     showSheet(app);
