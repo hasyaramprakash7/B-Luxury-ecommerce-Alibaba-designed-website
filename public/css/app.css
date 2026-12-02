@@ -220,6 +220,7 @@ img[data-lazy]{opacity:0;transition:opacity .3s}img[data-lazy].loaded{opacity:1}
 .logo{display:inline-flex;align-items:center;gap:8px;font-weight:900;font-size:24px;letter-spacing:-.5px;color:var(--brand);white-space:nowrap}
 .logo:hover{color:var(--brand)}
 .logo svg{width:32px;height:32px;flex:none}
+.logo img{width:40px;height:40px;flex:none;border-radius:10px;object-fit:cover;box-shadow:0 1px 4px rgba(0,0,0,.25)}
 .logo b{color:var(--text);font-weight:900}
 .searchbar{flex:1;max-width:760px;position:relative}
 .searchbar form{display:flex;align-items:stretch;border:2px solid var(--brand);border-radius:999px;background:var(--surface);height:46px}

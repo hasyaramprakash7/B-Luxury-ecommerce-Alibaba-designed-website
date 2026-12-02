@@ -31,7 +31,7 @@ export interface LayoutOpts {
 const str = (v: SafeHtml | string | undefined) => (v instanceof SafeHtml ? v.value : v == null ? '' : esc(v));
 const color = (c?: string) => (c && /^#[0-9a-fA-F]{3,8}$/.test(c) ? c : '');
 
-const LOGO_MARK = `<svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="11" fill="#ff6a00"/><path d="M12 9h9.5a6.2 6.2 0 0 1 3.4 11.4A6.6 6.6 0 0 1 22 32H12zm5 4.6v5h4a2.5 2.5 0 0 0 0-5zm0 9.2v4.6h5a2.3 2.3 0 0 0 0-4.6z" fill="#fff" fill-rule="evenodd"/><path d="M29 8l1.2 2.8L33 12l-2.8 1.2L29 16l-1.2-2.8L25 12l2.8-1.2z" fill="#ffe2c4"/></svg>`;
+const LOGO_MARK = `<img src="/img/logo-bluxury.png" alt="" width="40" height="40" decoding="async">`;
 export const logo = (cls = '') => raw(`<a class="logo ${cls}" href="/" aria-label="B Luxury home">${LOGO_MARK}<span><b>B</b> Luxury</span></a>`);
 
 function userMenu(u: SessionUser, csrf: string, unread: number): SafeHtml {
@@ -158,7 +158,7 @@ export function layout(o: LayoutOpts): string {
 <title>${esc(title)}</title><meta name="description" content="${esc(desc)}">
 <meta name="theme-color" content="${brand || '#ff6a00'}"><meta name="color-scheme" content="light dark">
 ${o.csrf ? `<meta name="csrf" content="${esc(o.csrf)}">` : ''}${o.canonical ? `<link rel="canonical" href="${esc(o.canonical)}">` : ''}
-<link rel="icon" href="/img/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/img/logo-bluxury.png" type="image/png">
 <link rel="stylesheet" href="/css/app.css">
 ${brand ? `<style>:root{--brand:${brand};--brand-d:${brand}}</style>` : ''}${str(o.head)}
 </head><body class="chrome-${chrome}${o.bodyClass ? ' ' + esc(o.bodyClass) : ''}" data-chrome="${chrome}">
