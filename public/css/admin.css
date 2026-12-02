@@ -1,0 +1,31 @@
+/* A5: admin console styles (self-contained) */
+.adm { max-width: 1200px; margin: 0 auto; padding: 16px; }
+.adm h1 { font-size: 1.5rem; margin: 0 0 12px; }
+.adm h2 { font-size: 1.1rem; margin: 24px 0 8px; }
+.adm-nav { display: flex; gap: 4px; flex-wrap: wrap; margin-bottom: 16px; border-bottom: 1px solid #e5e5e5; }
+.adm-nav a { padding: 8px 14px; text-decoration: none; color: inherit; border-bottom: 3px solid transparent; }
+.adm-nav a.on { border-color: #ff6a00; font-weight: 600; }
+.adm-flash { background: #e8f7ee; border: 1px solid #9bd7b0; padding: 8px 12px; border-radius: 6px; }
+.kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; }
+.kpi { border: 1px solid #e5e5e5; border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 4px; background: #fff; }
+.kpi strong { font-size: 1.5rem; }
+.adm-scroll { overflow-x: auto; }
+.adm-table { width: 100%; border-collapse: collapse; font-size: .92rem; }
+.adm-table th, .adm-table td { text-align: left; padding: 8px 10px; border-bottom: 1px solid #eee; vertical-align: top; }
+.adm-table th { background: #fafafa; white-space: nowrap; }
+.adm-filter { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0 12px; }
+.adm-filter input, .adm-filter select { padding: 6px 8px; min-width: 140px; }
+.adm button, .adm .btn { padding: 6px 12px; border-radius: 6px; border: 1px solid #ccc; background: #fff; cursor: pointer; }
+.adm button.danger { border-color: #d33; color: #b00; }
+.acts { display: flex; gap: 6px; flex-wrap: wrap; }
+.acts form { margin: 0; }
+.pill { padding: 2px 8px; border-radius: 99px; background: #eee; font-size: .8rem; }
+.pill.active, .pill.completed, .pill.delivered { background: #dff5e6; }
+.pill.suspended, .pill.cancelled, .pill.archived, .pill.refunded { background: #fde2e2; }
+.adm-pager { display: flex; gap: 12px; align-items: center; margin-top: 12px; }
+.muted { color: #777; }
+.cat-tree, .cat-tree ul { list-style: none; padding-left: 20px; }
+.cat-tree > li { padding-left: 0; }
+.cat-row { display: inline-flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 4px 0; }
+.cat-row .num { width: 70px; }
+@media (max-width: 640px) { .adm { padding: 10px; } }

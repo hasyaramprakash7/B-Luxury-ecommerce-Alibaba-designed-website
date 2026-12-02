@@ -1,0 +1,185 @@
+// Public vendor storefront views (A3).
+import { html, raw, esc, SafeHtml } from '../../lib/html';
+import { layout } from '../layout';
+import { productCard, imgUrl, ratingStars, type ProductCardData } from '../ui';
+import type { SessionUser } from '../../types';
+
+export interface StoreVendor {
+  id: number; slug: string; company_name: string; tagline: string | null; description: string | null; country: string | null; city: string | null;
+  year_established: number | null; employees: string | null; main_categories: string | null; business_type: string | null; logo_key: string | null; banner_key: string | null;
+  verified: number; trade_assurance: number; response_hours: number | null; on_time_rate: number | null; rating: number | null; rating_count: number | null;
+  revenue_range: string | null; certifications: string | null; theme_color: string | null; status: string; created_at: string;
+}
+export interface CatCount { slug: string; name: string; n: number }
+export interface Ctx { v: StoreVendor; origin: string; csrf: string; user: SessionUser | null; cats: CatCount[]; productCount: number; customCount: number }
+
+const isHex = (s: unknown): s is string => typeof s === 'string' && /^#[0-9a-fA-F]{6}$/.test(s);
+export const accent = (v: StoreVendor) => (isHex(v.theme_color) ? v.theme_color : '#ff6a00');
+const years = (v: StoreVendor) => (v.year_established ? Math.max(0, new Date().getFullYear() - v.year_established) : 0);
+const where = (v: StoreVendor) => [v.city, v.country].filter(Boolean).join(', ');
+export const certsOf = (v: StoreVendor): string[] => { try { const a = JSON.parse(v.certifications || '[]'); return Array.isArray(a) ? a.map(String).filter(Boolean) : []; } catch { return []; } };
+const mainCats = (v: StoreVendor) => (v.main_categories || '').split(',').map((s) => s.trim()).filter(Boolean).slice(0, 8);
+const initial = (v: StoreVendor) => (v.company_name || '?').slice(0, 1).toUpperCase();
+
+export type Tab = 'home' | 'products' | 'profile' | 'custom' | 'contact' | 'reviews';
+
+function contactForm(c: Ctx, o: { productId?: number; subject?: string; placeholder?: string; button?: string; compact?: boolean } = {}): SafeHtml {
+  return html`<form class="st-form" method="post" action="/messages/start">
+    <input type="hidden" name="_csrf" value="${c.csrf}"><input type="hidden" name="vendor" value="${c.v.id}"><input type="hidden" name="vendor_id" value="${c.v.id}">
+    ${o.productId ? html`<input type="hidden" name="product" value="${o.productId}">` : ''}
+    <label><span>Subject</span><input name="subject" maxlength="140" value="${o.subject ?? ''}" placeholder="What are you looking for?" required></label>
+    <label><span>Your message</span><textarea name="message" rows="${o.compact ? 4 : 6}" maxlength="3000" required placeholder="${o.placeholder ?? 'Tell the supplier your required products, quantity, and any customization details…'}"></textarea></label>
+    <button class="btn btn-primary" type="submit">${o.button ?? 'Send inquiry'}</button>
+    ${c.user ? '' : html`<p class="st-note">You will be asked to sign in to send your message.</p>`}
+  </form>`;
+}
+
+function header(c: Ctx, tab: Tab, q = ''): SafeHtml {
+  const v = c.v, b = '/' + v.slug;
+  const yrs = years(v);
+  const tabs: [Tab, string, string][] = [['home', b, 'Home'], ['products', b + '/products', 'Products'], ['profile', b + '/profile', 'Company profile'], ['custom', b + '/custom', 'Customized service'], ['reviews', b + '/reviews', 'Reviews'], ['contact', b + '/contact', 'Contact']];
+  return html`
+  <div class="st-banner" ${v.banner_key ? raw(`style="background-image:url('${esc(imgUrl(v.banner_key))}')"`) : ''}><div class="st-banner-fade"></div></div>
+  <header class="st-head"><div class="container st-head-in">
+    <div class="st-logo">${v.logo_key ? html`<img src="${imgUrl(v.logo_key)}" alt="${v.company_name} logo">` : html`<span>${initial(v)}</span>`}</div>
+    <div class="st-id">
+      <h1 class="st-name">${v.company_name}</h1>
+      <div class="st-badges">
+        ${v.verified ? html`<span class="st-badge st-ver">✔ Verified supplier</span>` : ''}
+        ${v.trade_assurance ? html`<span class="st-badge">🛡 Trade Assurance</span>` : ''}
+        ${yrs ? html`<span class="st-badge">${yrs} yr${yrs > 1 ? 's' : ''}</span>` : ''}
+        ${v.business_type ? html`<span class="st-badge">${v.business_type}</span>` : ''}
+        ${where(v) ? html`<span class="st-badge">📍 ${where(v)}</span>` : ''}
+        ${v.rating ? html`<span class="st-badge">${ratingStars(v.rating, v.rating_count)}</span>` : ''}
+      </div>
+      ${mainCats(v).length ? html`<p class="st-main">Main products: ${mainCats(v).join(' · ')}</p>` : ''}
+    </div>
+    <div class="st-cta">
+      <a class="btn btn-primary" href="${b}/contact">Contact supplier</a>
+      <a class="btn btn-outline" href="/messages/start?vendor=${v.id}">💬 Chat now</a>
+    </div>
+  </div>
+  <div class="container st-navrow">
+    <nav class="st-nav" aria-label="Store"><button class="st-nav-toggle" type="button" aria-expanded="false" data-st-nav>Menu ☰</button><div class="st-nav-links">${tabs.map(([k, href, label]) => html`<a href="${href}" class="${k === tab ? 'on' : ''}" ${k === tab ? raw('aria-current="page"') : ''}>${label}</a>`)}</div></nav>
+    <form class="st-search" action="${b}/products" method="get" role="search"><input type="search" name="q" value="${q}" placeholder="Search in this store" aria-label="Search in this store"><button type="submit" aria-label="Search">🔍</button></form>
+  </div></header>`;
+}
+
+export function shell(c: Ctx, o: { tab: Tab; title: string; description?: string; body: SafeHtml; q?: string; canonicalPath?: string }): string {
+  const v = c.v, url = c.origin + (o.canonicalPath ?? '/' + v.slug);
+  const desc = (o.description || v.tagline || v.description || `${v.company_name} on B Luxury`).replace(/\s+/g, ' ').slice(0, 200);
+  const img = v.banner_key ? c.origin + imgUrl(v.banner_key) : v.logo_key ? c.origin + imgUrl(v.logo_key) : '';
+  const head = raw(`<link rel="stylesheet" href="/css/store.css">
+<meta property="og:type" content="website"><meta property="og:site_name" content="B Luxury"><meta property="og:title" content="${esc(o.title)}"><meta property="og:description" content="${esc(desc)}"><meta property="og:url" content="${esc(url)}">${img ? `<meta property="og:image" content="${esc(img)}">` : ''}
+<meta name="twitter:card" content="${img ? 'summary_large_image' : 'summary'}">`);
+  const body = html`<div class="st" style="--brand:${accent(v)};--st-accent:${accent(v)}">${header(c, o.tab, o.q)}<div class="container st-body">${o.body}</div></div>`;
+  return layout({ title: o.title, description: desc, body, user: c.user, csrf: c.csrf, chrome: 'store', themeColor: accent(v), head, canonical: url, scripts: ['/js/seller.js'] });
+}
+
+function sidebar(c: Ctx, active = ''): SafeHtml {
+  const b = '/' + c.v.slug;
+  return html`<aside class="st-side" aria-label="Product categories"><h2>Product categories</h2>
+    <ul><li><a href="${b}/products" class="${active ? '' : 'on'}">All products <em>${c.productCount}</em></a></li>
+    ${c.cats.map((k) => html`<li><a href="${b}/products/${k.slug}" class="${k.slug === active ? 'on' : ''}">${k.name} <em>${k.n}</em></a></li>`)}</ul>
+    <a class="btn btn-primary btn-block" href="${b}/contact">Contact supplier</a></aside>`;
+}
+
+const grid = (ps: ProductCardData[]) => html`<div class="st-grid">${ps.map((p) => productCard(p))}</div>`;
+
+export function homePage(c: Ctx, featured: ProductCardData[], newest: ProductCardData[]): string {
+  const v = c.v, b = '/' + v.slug, certs = certsOf(v);
+  const body = html`
+  <section class="st-hero"><div><span class="st-kicker">${v.business_type ?? 'Supplier'}${where(v) ? ' · ' + where(v) : ''}</span><h2>${v.tagline || 'Welcome to ' + v.company_name}</h2>
+    ${v.description ? html`<p>${v.description.slice(0, 220)}${v.description.length > 220 ? '…' : ''}</p>` : ''}
+    <div class="st-hero-act"><a class="btn btn-primary" href="${b}/products">Browse products</a><a class="btn" href="${b}/custom">Customized service</a></div></div>
+    <ul class="st-facts">${years(v) ? html`<li><b>${years(v)}</b><span>years in business</span></li>` : ''}${v.employees ? html`<li><b>${v.employees}</b><span>staff</span></li>` : ''}
+      ${v.response_hours != null ? html`<li><b>≤${Math.round(v.response_hours)}h</b><span>response time</span></li>` : ''}${v.on_time_rate ? html`<li><b>${Math.round(v.on_time_rate)}%</b><span>on-time delivery</span></li>` : ''}</ul>
+  </section>
+  <div class="st-cols">
+    ${sidebar(c)}
+    <div class="st-content">
+      <section><div class="st-sec-h"><h2>Featured products</h2><a href="${b}/products?sort=popular">View all</a></div>
+        ${featured.length ? grid(featured) : html`<p class="st-empty">This supplier has not published products yet.</p>`}</section>
+      ${newest.length ? html`<section><div class="st-sec-h"><h2>New arrivals</h2><a href="${b}/products?sort=new">View all</a></div>${grid(newest)}</section>` : ''}
+      ${certs.length ? html`<section><div class="st-sec-h"><h2>Certificates</h2></div><ul class="st-certs">${certs.map((x) => html`<li><span aria-hidden="true">🏅</span>${x}</li>`)}</ul></section>` : ''}
+      <section class="st-about"><div class="st-sec-h"><h2>About ${v.company_name}</h2><a href="${b}/profile">Full profile</a></div><p>${(v.description || 'No company description yet.').slice(0, 500)}</p></section>
+    </div>
+  </div>`;
+  return shell(c, { tab: 'home', title: `${v.company_name} — B Luxury`, body });
+}
+
+export function productsPage(c: Ctx, o: { products: ProductCardData[]; total: number; page: number; pages: number; q: string; sort: string; category?: { slug: string; name: string } | null }): string {
+  const v = c.v, b = '/' + v.slug;
+  const base = b + '/products' + (o.category ? '/' + o.category.slug : '');
+  const link = (p: number) => { const u = new URLSearchParams(); if (o.q) u.set('q', o.q); if (o.sort && o.sort !== 'popular') u.set('sort', o.sort); if (p > 1) u.set('page', String(p)); const s = u.toString(); return base + (s ? '?' + s : ''); };
+  const pg: SafeHtml[] = [];
+  if (o.pages > 1) {
+    if (o.page > 1) pg.push(html`<a href="${link(o.page - 1)}">‹ Prev</a>`);
+    for (let p = Math.max(1, o.page - 2); p <= Math.min(o.pages, o.page + 2); p++) pg.push(html`<a href="${link(p)}" class="${p === o.page ? 'on' : ''}">${p}</a>`);
+    if (o.page < o.pages) pg.push(html`<a href="${link(o.page + 1)}">Next ›</a>`);
+  }
+  const sorts: [string, string][] = [['popular', 'Best selling'], ['new', 'Newest'], ['price_asc', 'Price: low to high'], ['price_desc', 'Price: high to low']];
+  const body = html`
+  <nav class="st-crumb" aria-label="Breadcrumb"><a href="${b}">Home</a> › <a href="${b}/products">Products</a>${o.category ? html` › <span>${o.category.name}</span>` : ''}</nav>
+  <div class="st-cols">${sidebar(c, o.category?.slug ?? '')}
+    <div class="st-content">
+      <div class="st-toolbar"><h2>${o.category ? o.category.name : 'All products'} <small>${o.total} item${o.total === 1 ? '' : 's'}${o.q ? html` for “${o.q}”` : ''}</small></h2>
+        <form method="get" action="${base}" class="st-sort"><input type="hidden" name="q" value="${o.q}"><label>Sort <select name="sort" onchange="this.form.submit()">${sorts.map(([k, l]) => html`<option value="${k}" ${o.sort === k ? raw('selected') : ''}>${l}</option>`)}</select></label><noscript><button class="btn btn-sm">Apply</button></noscript></form></div>
+      ${o.products.length ? grid(o.products) : html`<div class="st-empty"><h3>No products found</h3><p>Try another keyword or <a href="${b}/products">browse all products</a>.</p></div>`}
+      ${pg.length ? html`<nav class="st-pager" aria-label="Pagination">${pg}</nav>` : ''}
+    </div></div>`;
+  return shell(c, { tab: 'products', title: `${o.category ? o.category.name + ' · ' : ''}Products — ${v.company_name}`, body, q: o.q, canonicalPath: base });
+}
+
+export function profilePage(c: Ctx): string {
+  const v = c.v, certs = certsOf(v);
+  const rows: [string, unknown][] = [['Business type', v.business_type], ['Location', where(v)], ['Year established', v.year_established], ['Employees', v.employees], ['Annual revenue', v.revenue_range], ['Main products', mainCats(v).join(', ')], ['Response time', v.response_hours != null ? `≤ ${Math.round(v.response_hours)} hours` : ''], ['On-time delivery', v.on_time_rate ? `${Math.round(v.on_time_rate)}%` : ''], ['Trade Assurance', v.trade_assurance ? 'Supported' : ''], ['Member since', v.created_at?.slice(0, 10)]];
+  const body = html`<div class="st-cols">${sidebar(c)}<div class="st-content">
+    <section class="st-card"><h2>Company overview</h2><div class="st-prose">${(v.description || 'This supplier has not added a company description yet.').split(/\n{2,}/).map((p) => html`<p>${p}</p>`)}</div></section>
+    <section class="st-card"><h2>Company details</h2><dl class="st-dl">${rows.filter(([, val]) => val).map(([k, val]) => html`<div><dt>${k}</dt><dd>${String(val)}</dd></div>`)}</dl></section>
+    ${certs.length ? html`<section class="st-card"><h2>Certificates</h2><ul class="st-certs">${certs.map((x) => html`<li><span aria-hidden="true">🏅</span>${x}</li>`)}</ul></section>` : ''}
+    <section class="st-card"><h2>Get in touch</h2><a class="btn btn-primary" href="/${v.slug}/contact">Contact supplier</a></section>
+  </div></div>`;
+  return shell(c, { tab: 'profile', title: `Company profile — ${v.company_name}`, body, canonicalPath: `/${v.slug}/profile` });
+}
+
+export function customPage(c: Ctx, custom: ProductCardData[]): string {
+  const v = c.v, b = '/' + v.slug;
+  const services = [['🎨', 'Custom logo & branding', 'Print or engrave your logo, choose colors and brand packaging.'], ['📐', 'OEM / ODM', 'Build to your drawings or pick from our designs and make them yours.'], ['📦', 'Packaging design', 'Retail boxes, inserts, labels and barcodes made to your spec.'], ['🧪', 'Samples first', 'Order a sample to validate quality before you commit to volume.']];
+  const body = html`<div class="st-cols">${sidebar(c)}<div class="st-content">
+    <section class="st-card"><h2>Customized service</h2><p class="st-lead">${v.company_name} offers customization for ${c.customCount ? `${c.customCount} product${c.customCount > 1 ? 's' : ''}` : 'selected orders'}. Tell us what you need and we will reply with a quote.</p>
+      <div class="st-svc">${services.map(([i, t, d]) => html`<div><span aria-hidden="true">${i}</span><b>${t}</b><p>${d}</p></div>`)}</div></section>
+    ${custom.length ? html`<section><div class="st-sec-h"><h2>Customizable products</h2><a href="${b}/products">All products</a></div>${grid(custom)}</section>` : ''}
+    <section class="st-card" id="inquiry"><h2>Send a customization inquiry</h2>${contactForm(c, { subject: 'Customization inquiry', placeholder: 'Describe the product, quantity, logo/packaging requirements and your target price…', button: 'Request a quote' })}</section>
+  </div></div>`;
+  return shell(c, { tab: 'custom', title: `Customized service — ${v.company_name}`, body, canonicalPath: `/${v.slug}/custom` });
+}
+
+export function contactPage(c: Ctx, sent = false): string {
+  const v = c.v;
+  const body = html`<div class="st-cols">${sidebar(c)}<div class="st-content st-two">
+    <section class="st-card"><h2>Contact supplier</h2>${contactForm(c)}</section>
+    <section class="st-card"><h2>${v.company_name}</h2><dl class="st-dl">
+      ${where(v) ? html`<div><dt>Location</dt><dd>${where(v)}</dd></div>` : ''}${v.business_type ? html`<div><dt>Business type</dt><dd>${v.business_type}</dd></div>` : ''}
+      ${v.response_hours != null ? html`<div><dt>Avg. response</dt><dd>≤ ${Math.round(v.response_hours)} hours</dd></div>` : ''}${v.employees ? html`<div><dt>Staff</dt><dd>${v.employees}</dd></div>` : ''}</dl>
+      <a class="btn btn-outline btn-block" href="/messages/start?vendor=${v.id}">💬 Chat now</a>
+      <p class="st-note">Messages are delivered inside B Luxury so your conversation stays protected by Trade Assurance.</p></section>
+  </div></div>`;
+  return shell(c, { tab: 'contact', title: `Contact — ${v.company_name}`, body, canonicalPath: `/${v.slug}/contact` });
+}
+
+export interface ReviewRow { rating: number; body: string | null; created_at: string; product_id: number; product: string; author: string }
+export function reviewsPage(c: Ctx, o: { rows: ReviewRow[]; total: number; avg: number; page: number; pages: number }): string {
+  const v = c.v, base = `/${v.slug}/reviews`;
+  const body = html`<div class="st-cols">${sidebar(c)}<div class="st-content">
+    <section class="st-card"><h2>Customer reviews</h2>
+      <div class="st-rev-sum"><b>${o.total ? o.avg.toFixed(1) : '—'}</b><div>${ratingStars(o.avg, o.total)}<small>${o.total} review${o.total === 1 ? '' : 's'}</small></div></div>
+      ${o.rows.length ? html`<ul class="st-rev">${o.rows.map((r) => html`<li><div class="st-rev-h"><b>${r.author}</b>${ratingStars(r.rating)}<time>${r.created_at.slice(0, 10)}</time></div>${r.body ? html`<p>${r.body}</p>` : ''}<a class="st-rev-p" href="/p/${r.product_id}">${r.product}</a></li>`)}</ul>` : html`<p class="st-empty">No reviews yet.</p>`}
+      ${o.pages > 1 ? html`<nav class="st-pager">${Array.from({ length: o.pages }, (_, i) => i + 1).slice(0, 10).map((p) => html`<a href="${base}?page=${p}" class="${p === o.page ? 'on' : ''}">${p}</a>`)}</nav>` : ''}
+    </section></div></div>`;
+  return shell(c, { tab: 'reviews', title: `Reviews — ${v.company_name}`, body, canonicalPath: base });
+}
+
+export function unavailablePage(user: SessionUser | null, csrf: string): string {
+  return layout({ title: 'Store unavailable', user, csrf, chrome: 'market', body: html`<div class="container-narrow" style="text-align:center;padding:72px 0"><h1>This store is unavailable</h1><p>The supplier you are looking for is not accepting visitors right now.</p><p><a class="btn btn-primary" href="/suppliers">Browse other suppliers</a></p></div>` });
+}

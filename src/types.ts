@@ -1,0 +1,47 @@
+import type { Hono } from 'hono';
+
+export interface Env {
+  DB: D1Database;
+  MEDIA: R2Bucket;
+  KV: KVNamespace;
+  CART: DurableObjectNamespace;
+  CHAT: DurableObjectNamespace;
+  INVENTORY: DurableObjectNamespace;
+  EVENTS: Queue<AppEvent>;
+  AI: Ai;
+  ANALYTICS?: AnalyticsEngineDataset;
+  VECTORS?: VectorizeIndex;
+  ASSETS: Fetcher;
+  SITE_NAME: string;
+  ENVIRONMENT: string;
+  TURNSTILE_SECRET?: string;
+}
+
+export interface SessionUser {
+  id: number;
+  email: string;
+  username: string;
+  role: 'buyer' | 'vendor' | 'admin';
+  full_name: string | null;
+  vendor?: { id: number; slug: string; company_name: string } | null;
+}
+
+export interface Vars {
+  user: SessionUser | null;   // set by session middleware on every request
+  csrf: string;               // per-session csrf token (hidden input `_csrf`)
+}
+
+export type AppEnv = { Bindings: Env; Variables: Vars };
+export type App = Hono<AppEnv>;
+
+export type AppEvent =
+  | { type: 'order.created'; orderId: number }
+  | { type: 'order.status'; orderId: number; status: string }
+  | { type: 'product.upsert'; productId: number }
+  | { type: 'message.new'; conversationId: number; senderId: number }
+  | { type: 'rfq.created'; rfqId: number }
+  | { type: 'user.signup'; userId: number };
+
+/** Money helper: cents -> "$12.34" */
+export const usd = (cents: number | null | undefined) =>
+  cents == null ? '' : '$' + (cents / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });

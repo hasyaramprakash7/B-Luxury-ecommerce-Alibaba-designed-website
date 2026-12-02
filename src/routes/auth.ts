@@ -1,0 +1,267 @@
+// A1 owns. Login / signup (buyer + seller) / logout + slug availability API.
+import { Hono } from 'hono';
+import type { AppEnv, SessionUser } from '../types';
+import { html, raw, SafeHtml } from '../lib/html';
+import { RESERVED, slugify } from '../lib/reserved';
+import { hashPassword, verifyPassword } from '../lib/auth';
+import { createSession, destroySession, verifyCsrf } from '../lib/session';
+import { layout } from '../views/layout';
+
+const app = new Hono<AppEnv>();
+
+const COUNTRIES = ['United States', 'China', 'India', 'Germany', 'United Kingdom', 'France', 'Italy', 'Spain', 'Turkey', 'Vietnam',
+  'Thailand', 'Indonesia', 'Japan', 'South Korea', 'Brazil', 'Mexico', 'Canada', 'Australia', 'United Arab Emirates', 'Saudi Arabia',
+  'Egypt', 'Nigeria', 'South Africa', 'Pakistan', 'Bangladesh', 'Poland', 'Netherlands', 'Other'];
+
+const MAX_LOGIN_FAILS = 8;
+const LOGIN_WINDOW = 15 * 60;
+
+/** Only same-site relative paths. */
+function safeNext(n: unknown): string | null {
+  if (typeof n !== 'string' || !n.startsWith('/') || n.startsWith('//') || n.startsWith('/\\') || n.length > 300) return null;
+  if (/^\/(login|signup|logout)(\/|\?|$)/.test(n)) return null;
+  return n;
+}
+
+function homeFor(role: SessionUser['role'], next: string | null): string {
+  if (role === 'vendor') return '/seller';
+  if (role === 'admin') return '/admin';
+  return next || '/';
+}
+
+const ip = (c: { req: { header: (n: string) => string | undefined } }) =>
+  c.req.header('cf-connecting-ip') || c.req.header('x-forwarded-for')?.split(',')[0].trim() || 'local';
+
+// ───────────────────────── rendering ─────────────────────────
+function field(label: string, name: string, o: { type?: string; value?: string; required?: boolean; autocomplete?: string; hint?: string; extra?: string; min?: number; max?: number } = {}): SafeHtml {
+  return html`<div class="form-row">
+    <label for="f-${name}">${label}</label>
+    <input id="f-${name}" name="${name}" type="${o.type || 'text'}" value="${o.value || ''}" ${o.required ? raw('required') : ''}
+      ${o.autocomplete ? raw(`autocomplete="${o.autocomplete}"`) : ''} ${o.min ? raw(`minlength="${o.min}"`) : ''} ${o.max ? raw(`maxlength="${o.max}"`) : ''} ${raw(o.extra || '')}>
+    ${o.hint ? html`<small class="hint">${o.hint}</small>` : ''}
+  </div>`;
+}
+
+function errorBox(errors: string[]): SafeHtml | '' {
+  if (!errors.length) return '';
+  return html`<div class="alert alert-error" role="alert"><ul>${errors.map((e) => html`<li>${e}</li>`)}</ul></div>`;
+}
+
+function renderLogin(c: any, o: { errors?: string[]; username?: string; next?: string | null } = {}): string {
+  const body = html`<main class="auth-wrap"><div class="auth-card">
+    <a class="auth-brand" href="/">B Luxury</a>
+    <h1>Sign in</h1>
+    ${errorBox(o.errors || [])}
+    <form method="post" action="/login" novalidate>
+      <input type="hidden" name="_csrf" value="${c.get('csrf')}">
+      ${o.next ? html`<input type="hidden" name="next" value="${o.next}">` : ''}
+      ${field('Email or username', 'username', { value: o.username, required: true, autocomplete: 'username', max: 120 })}
+      ${field('Password', 'password', { type: 'password', required: true, autocomplete: 'current-password', max: 200 })}
+      <button class="btn btn-primary" type="submit">Sign in</button>
+    </form>
+    <p class="auth-alt">New to B Luxury? <a href="/signup${o.next ? '?next=' + encodeURIComponent(o.next) : ''}">Create a buyer account</a> or <a href="/signup?as=seller">sell on B Luxury</a>.</p>
+  </div></main>`;
+  return layout({ title: 'Sign in', body, user: c.get('user'), csrf: c.get('csrf'), chrome: 'bare' });
+}
+
+interface SignupForm { as: 'buyer' | 'seller'; company: string; email: string; username: string; country: string; full_name: string; next: string | null }
+
+function renderSignup(c: any, f: SignupForm, errors: string[] = [], status = 200) {
+  const seller = f.as === 'seller';
+  const body = html`<main class="auth-wrap"><div class="auth-card">
+    <a class="auth-brand" href="/">B Luxury</a>
+    <h1>${seller ? 'Open your store' : 'Create your account'}</h1>
+    <p class="auth-sub">${seller ? 'Get a public storefront at your own link and start selling to buyers worldwide.' : 'Source products, request quotes and chat with suppliers.'}</p>
+    ${errorBox(errors)}
+    <form method="post" action="/signup" novalidate id="signup-form">
+      <input type="hidden" name="_csrf" value="${c.get('csrf')}">
+      <input type="hidden" name="as" value="${f.as}">
+      ${f.next ? html`<input type="hidden" name="next" value="${f.next}">` : ''}
+      ${seller ? html`
+        ${field('Company name', 'company', { value: f.company, required: true, min: 2, max: 80, autocomplete: 'organization', extra: 'data-slug-source' })}
+        <div class="form-row store-link-preview" id="store-link" aria-live="polite">
+          <small class="hint">Your store link: <strong id="store-link-url">…/your-company</strong> <span id="store-link-state"></span></small>
+        </div>` : html`${field('Full name (optional)', 'full_name', { value: f.full_name, max: 80, autocomplete: 'name' })}`}
+      ${field('Email', 'email', { type: 'email', value: f.email, required: true, autocomplete: 'email', max: 120 })}
+      ${field('Username', 'username', { value: f.username, required: true, min: 3, max: 30, autocomplete: 'username', hint: 'Letters, numbers, dot, dash and underscore (3-30 characters).' })}
+      ${field('Password', 'password', { type: 'password', required: true, min: 8, max: 200, autocomplete: 'new-password', hint: 'At least 8 characters.' })}
+      <div class="form-row">
+        <label for="f-country">Country / region</label>
+        <select id="f-country" name="country">
+          <option value="">Select…</option>
+          ${COUNTRIES.map((n) => html`<option value="${n}" ${n === f.country ? raw('selected') : ''}>${n}</option>`)}
+        </select>
+      </div>
+      <button class="btn btn-primary" type="submit">${seller ? 'Create my store' : 'Create account'}</button>
+    </form>
+    <p class="auth-alt">Already have an account? <a href="/login">Sign in</a>.
+      ${seller ? html`Just buying? <a href="/signup">Create a buyer account</a>.` : html`Want to sell? <a href="/signup?as=seller">Open a store</a>.`}</p>
+  </div></main>
+  ${seller ? raw(`<script>
+(function(){
+  var src=document.getElementById('f-company'),out=document.getElementById('store-link-url'),st=document.getElementById('store-link-state'),t;
+  if(!src||!out)return;
+  function upd(){
+    var v=src.value.trim(); if(!v){out.textContent=location.host+'/your-company';st.textContent='';return;}
+    clearTimeout(t);t=setTimeout(function(){
+      fetch('/api/auth/check-slug?name='+encodeURIComponent(v),{headers:{accept:'application/json'}}).then(function(r){return r.json()}).then(function(d){
+        out.textContent=d.url.replace(/^https?:\\/\\//,'');
+        st.textContent=d.available?'\\u2713 available':'(taken \\u2014 we will use this variant)';
+      }).catch(function(){});
+    },250);
+  }
+  src.addEventListener('input',upd);upd();
+})();
+</script>`) : ''}`;
+  return c.html(layout({ title: seller ? 'Open your store' : 'Create account', body, user: c.get('user'), csrf: c.get('csrf'), chrome: 'bare' }), status);
+}
+
+// ───────────────────────── slug helpers ─────────────────────────
+async function slugTaken(db: D1Database, slug: string): Promise<boolean> {
+  if (RESERVED.has(slug)) return true;
+  return !!(await db.prepare('SELECT 1 FROM vendors WHERE slug = ?').bind(slug).first());
+}
+
+/** Resolves a unique, non-reserved slug for a company name (appends -2, -3, ...). */
+export async function uniqueSlug(db: D1Database, name: string): Promise<{ slug: string; base: string; available: boolean }> {
+  const base = slugify(name);
+  if (!(await slugTaken(db, base))) return { slug: base, base, available: true };
+  for (let i = 2; i < 500; i++) {
+    const s = `${base.slice(0, 44)}-${i}`;
+    if (!(await slugTaken(db, s))) return { slug: s, base, available: false };
+  }
+  return { slug: `${base.slice(0, 36)}-${Date.now().toString(36)}`, base, available: false };
+}
+
+app.get('/api/auth/check-slug', async (c) => {
+  const name = (c.req.query('name') || '').trim().slice(0, 80);
+  const origin = new URL(c.req.url).origin;
+  if (!name) return c.json({ slug: '', available: false, reserved: false, url: origin + '/' });
+  const r = await uniqueSlug(c.env.DB, name);
+  return c.json({ name, slug: r.slug, base: r.base, available: r.available, reserved: RESERVED.has(r.base), url: `${origin}/${r.slug}`, host: new URL(c.req.url).host }, 200, { 'Cache-Control': 'no-store' });
+});
+
+// ───────────────────────── login ─────────────────────────
+app.get('/login', (c) => {
+  const user = c.get('user');
+  const next = safeNext(c.req.query('next'));
+  if (user) return c.redirect(homeFor(user.role, next));
+  return c.html(renderLogin(c, { next }));
+});
+
+app.post('/login', async (c) => {
+  const form = await c.req.parseBody();
+  const ident = String(form.username ?? '').trim().toLowerCase().slice(0, 120);
+  const password = String(form.password ?? '').slice(0, 200);
+  const next = safeNext(form.next);
+  if (!ident || !password) return c.html(renderLogin(c, { errors: ['Enter your email/username and password.'], username: ident, next }), 400);
+
+  const rlKey = `rl:login:${ip(c)}:${ident}`;
+  const fails = parseInt((await c.env.KV.get(rlKey)) || '0', 10);
+  if (fails >= MAX_LOGIN_FAILS) {
+    return c.html(renderLogin(c, { errors: ['Too many failed attempts. Please try again in 15 minutes.'], username: ident, next }), 429);
+  }
+
+  const u = await c.env.DB.prepare(
+    'SELECT id, password_hash, salt, role FROM users WHERE lower(email) = ?1 OR lower(username) = ?1',
+  ).bind(ident).first<{ id: number; password_hash: string; salt: string; role: SessionUser['role'] }>();
+  // Always run a derivation so unknown users cost the same as known ones.
+  const ok = u ? await verifyPassword(password, u.password_hash, u.salt) : (await verifyPassword(password, 'x', 'AAAAAAAAAAAAAAAAAAAAAA=='), false);
+  if (!u || !ok) {
+    await c.env.KV.put(rlKey, String(fails + 1), { expirationTtl: LOGIN_WINDOW });
+    return c.html(renderLogin(c, { errors: ['Incorrect email/username or password.'], username: ident, next }), 401);
+  }
+  await c.env.KV.delete(rlKey);
+  await createSession(c, u.id);
+  return c.redirect(homeFor(u.role, next), 303);
+});
+
+// ───────────────────────── signup ─────────────────────────
+app.get('/signup', (c) => {
+  const user = c.get('user');
+  if (user) return c.redirect(homeFor(user.role, null));
+  const as = c.req.query('as') === 'seller' ? 'seller' : 'buyer';
+  return renderSignup(c, { as, company: '', email: '', username: '', country: '', full_name: '', next: safeNext(c.req.query('next')) });
+});
+
+app.post('/signup', async (c) => {
+  const f = await c.req.parseBody();
+  const as: 'buyer' | 'seller' = f.as === 'seller' ? 'seller' : 'buyer';
+  const form: SignupForm = {
+    as,
+    company: String(f.company ?? '').trim().replace(/\s+/g, ' ').slice(0, 80),
+    email: String(f.email ?? '').trim().toLowerCase().slice(0, 120),
+    username: String(f.username ?? '').trim().toLowerCase().slice(0, 30),
+    country: String(f.country ?? '').slice(0, 60),
+    full_name: String(f.full_name ?? '').trim().slice(0, 80),
+    next: safeNext(f.next),
+  };
+  const password = String(f.password ?? '');
+  const errors: string[] = [];
+  if (as === 'seller' && form.company.length < 2) errors.push('Enter your company name (at least 2 characters).');
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(form.email)) errors.push('Enter a valid email address.');
+  if (!/^[a-z0-9._-]{3,30}$/.test(form.username)) errors.push('Username must be 3-30 characters: letters, numbers, dot, dash or underscore.');
+  if (password.length < 8) errors.push('Password must be at least 8 characters.');
+  if (password.length > 200) errors.push('Password is too long.');
+  if (form.country && !COUNTRIES.includes(form.country)) form.country = '';
+
+  // Throttle account creation per IP.
+  const rl = `rl:signup:${ip(c)}`;
+  const made = parseInt((await c.env.KV.get(rl)) || '0', 10);
+  if (made >= 10) errors.push('Too many sign-ups from this address. Please try again later.');
+
+  if (!errors.length) {
+    const dup = await c.env.DB.prepare('SELECT email, username FROM users WHERE lower(email) = ? OR lower(username) = ?').bind(form.email, form.username).all<{ email: string; username: string }>();
+    for (const r of dup.results) {
+      if (r.email.toLowerCase() === form.email) errors.push('An account with this email already exists.');
+      if (r.username.toLowerCase() === form.username) errors.push('This username is taken.');
+    }
+  }
+  if (errors.length) return renderSignup(c, form, [...new Set(errors)], 400);
+
+  const { hash, salt } = await hashPassword(password);
+  const role = as === 'seller' ? 'vendor' : 'buyer';
+  let userId: number;
+  try {
+    const res = await c.env.DB.prepare(
+      'INSERT INTO users (email, username, password_hash, salt, role, full_name, country) VALUES (?,?,?,?,?,?,?)',
+    ).bind(form.email, form.username, hash, salt, role, as === 'seller' ? form.company : (form.full_name || null), form.country || null).run();
+    userId = res.meta.last_row_id as number;
+  } catch {
+    return renderSignup(c, form, ['Email or username is already registered.'], 400);
+  }
+
+  if (as === 'seller') {
+    let created = false;
+    for (let attempt = 0; attempt < 5 && !created; attempt++) {
+      const { slug } = await uniqueSlug(c.env.DB, form.company);
+      try {
+        await c.env.DB.prepare('INSERT INTO vendors (user_id, slug, company_name, country) VALUES (?,?,?,?)')
+          .bind(userId, slug, form.company, form.country || null).run();
+        created = true;
+      } catch { /* slug race: retry */ }
+    }
+    if (!created) {
+      await c.env.DB.prepare('DELETE FROM users WHERE id = ?').bind(userId).run();
+      return renderSignup(c, form, ['Could not create your store. Please try again.'], 500);
+    }
+  }
+
+  await c.env.KV.put(rl, String(made + 1), { expirationTtl: 3600 });
+  try { await c.env.EVENTS.send({ type: 'user.signup', userId }); } catch { /* queue optional locally */ }
+  await createSession(c, userId);
+  return c.redirect(role === 'vendor' ? '/seller?welcome=1' : (form.next || '/'), 303);
+});
+
+// ───────────────────────── logout ─────────────────────────
+app.get('/logout', async (c) => {
+  await destroySession(c);
+  return c.redirect('/', 303);
+});
+app.post('/logout', async (c) => {
+  if (c.get('user') && !(await verifyCsrf(c))) return c.json({ error: 'Invalid CSRF token' }, 403);
+  await destroySession(c);
+  return c.redirect('/', 303);
+});
+
+export default app;

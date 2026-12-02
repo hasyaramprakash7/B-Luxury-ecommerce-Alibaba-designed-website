@@ -1,0 +1,127 @@
+// A4: wishlist, messages, RFQ and account views.
+import { html, raw, SafeHtml } from '../../lib/html';
+import { usd } from '../../types';
+import { csrfField, thumb, when, flash, COUNTRIES } from './shared';
+import { addressFields, addressLine, type AddressRow } from './cart';
+
+export function wishlistPage(rows: any[], csrf: string, msg?: string): SafeHtml {
+  return html`<div class="container b-page"><h1>My wishlist</h1>${flash(msg)}
+    ${rows.length ? html`<div class="b-wish-grid">${rows.map((p) => html`<article class="card b-wish">
+      <a href="/p/${p.id}">${thumb(p.image_key, p.title)}</a>
+      <a class="b-line-title" href="/p/${p.id}">${p.title}</a>
+      <div><b>${usd(p.base_price)}</b> <span class="muted small">Min. ${p.moq} ${p.unit}</span></div>
+      <div class="muted small"><a href="/${p.vendor_slug}">${p.company_name}</a></div>
+      <div class="row">
+        <form method="post" action="/cart/add">${csrfField(csrf)}<input type="hidden" name="product_id" value="${p.id}"><input type="hidden" name="qty" value="${p.moq}"><input type="hidden" name="variants" value="{}"><button class="btn btn-primary btn-sm">Add to cart</button></form>
+        <form method="post" action="/wishlist/toggle">${csrfField(csrf)}<input type="hidden" name="product_id" value="${p.id}"><input type="hidden" name="redirect" value="/wishlist"><button class="btn btn-ghost btn-sm">Remove</button></form>
+      </div></article>`)}</div>` : html`<div class="empty card card-pad"><p>Your wishlist is empty.</p><a class="btn btn-primary" href="/">Browse products</a></div>`}</div>`;
+}
+
+export function inboxPage(rows: any[], msg?: string): SafeHtml {
+  return html`<div class="container b-page"><h1>Messages</h1>${flash(msg)}
+    ${rows.length ? html`<ul class="b-inbox card">${rows.map((r) => html`<li><a href="/messages/${r.id}" class="b-inbox-row">
+      ${thumb(r.image_key, '')}<div class="grow"><b>${r.other_name}</b>${r.subject ? html` <span class="muted">- ${r.subject}</span>` : ''}
+      <div class="muted small b-clip">${r.last_body ?? 'No messages yet'}</div></div><span class="muted small">${when(r.last_message_at)}</span></a></li>`)}</ul>`
+      : html`<div class="empty card card-pad"><p>No conversations yet. Use "Chat now" on any product or supplier page to start one.</p></div>`}</div>`;
+}
+
+export function chatPage(conv: any, msgs: any[], me: { id: number; name: string }, csrf: string, otherName: string, msg?: string, err?: string): SafeHtml {
+  return html`<div class="container b-page"><p class="small"><a href="/messages">&larr; All messages</a></p>
+    <h1>${otherName}${conv.subject ? html` <span class="muted b-sub-h">${conv.subject}</span>` : ''}</h1>${flash(msg)}${flash(err, 'err')}
+    ${conv.product_id ? html`<p class="small">About: <a href="/p/${conv.product_id}">${conv.product_title}</a></p>` : ''}
+    <div class="card b-chat" data-chat data-conv="${conv.id}" data-me="${me.id}">
+      <div class="b-chat-status small muted" data-status>Connecting...</div>
+      <ol class="b-chat-log" data-log aria-live="polite">${msgs.map((m) => html`<li class="b-msg ${m.sender_id === me.id ? 'mine' : ''}" data-id="${m.id}">
+        <div class="b-msg-meta">${m.name} - ${when(m.created_at)}</div><div class="b-msg-body">${m.body}</div></li>`)}</ol>
+      <div class="b-typing small muted" data-typing hidden></div>
+      <form method="post" action="/messages/${conv.id}/send" class="b-chat-form" data-form>
+        ${csrfField(csrf)}
+        <textarea class="input" name="body" rows="2" maxlength="2000" placeholder="Type your message..." required data-input></textarea>
+        <button class="btn btn-primary" data-send>Send</button>
+      </form>
+    </div></div>`;
+}
+
+export function rfqListPage(open: any[], mine: any[], loggedIn: boolean, msg?: string): SafeHtml {
+  const row = (r: any) => html`<li class="card card-pad b-rfq-row"><div class="grow"><a class="b-line-title" href="/rfq/${r.id}">${r.title}</a>
+    <div class="muted small">Qty ${r.quantity} ${r.unit}${r.target_price ? ' - target ' + usd(r.target_price) + '/' + r.unit : ''}${r.ship_to_country ? ' - ship to ' + r.ship_to_country : ''} - ${when(r.created_at)}</div></div>
+    <span class="badge ${r.status === 'open' ? 'badge-ok' : ''}">${r.status}</span>${r.quote_count != null ? html`<span class="badge badge-brand">${r.quote_count} quote${r.quote_count === 1 ? '' : 's'}</span>` : ''}</li>`;
+  return html`<div class="container b-page"><div class="between"><h1>Request for Quotation</h1><a class="btn btn-primary" href="/rfq/new">Post a request</a></div>${flash(msg)}
+    <p class="muted">Tell suppliers what you need and receive competing quotes.</p>
+    ${loggedIn ? html`<h2>My requests</h2>${mine.length ? html`<ul class="b-list">${mine.map(row)}</ul>` : html`<p class="muted">You have not posted any requests yet.</p>`}` : ''}
+    <h2>Open requests from buyers</h2>${open.length ? html`<ul class="b-list">${open.map(row)}</ul>` : html`<p class="muted">No open requests.</p>`}</div>`;
+}
+
+export function rfqNewPage(cats: any[], csrf: string, v: Record<string, string> = {}, err?: string, shipTo = ''): SafeHtml {
+  return html`<div class="container container-narrow b-page"><h1>Post a request for quotation</h1>${flash(err, 'err')}
+    <form method="post" action="/rfq/new" class="card card-pad stack" data-validate>${csrfField(csrf)}
+      <label class="form-row"><span class="label">What are you looking for? *</span><input class="input" name="title" value="${v.title ?? ''}" maxlength="150" required></label>
+      <label class="form-row"><span class="label">Details / specifications</span><textarea class="input" name="description" rows="5" maxlength="4000">${v.description ?? ''}</textarea></label>
+      <label class="form-row"><span class="label">Category</span><select class="input" name="category_id"><option value="">Any</option>${cats.map((c) => html`<option value="${c.id}" ${v.category_id === String(c.id) ? raw('selected') : ''}>${c.name}</option>`)}</select></label>
+      <div class="row"><label class="form-row grow"><span class="label">Quantity *</span><input class="input" type="number" name="quantity" min="1" max="100000000" step="1" value="${v.quantity ?? ''}" required></label>
+      <label class="form-row grow"><span class="label">Unit</span><input class="input" name="unit" value="${v.unit ?? 'piece'}" maxlength="30"></label></div>
+      <label class="form-row"><span class="label">Target price per unit (USD)</span><input class="input" name="target_price" inputmode="decimal" pattern="[0-9]+(\\.[0-9]{1,2})?" value="${v.target_price ?? ''}" placeholder="optional"></label>
+      <label class="form-row"><span class="label">Ship to</span><select class="input" name="ship_to_country"><option value="">Select...</option>${COUNTRIES.map((c) => html`<option ${(v.ship_to_country ?? shipTo) === c ? raw('selected') : ''}>${c}</option>`)}</select></label>
+      <div class="form-actions"><button class="btn btn-primary">Submit request</button> <a class="btn btn-ghost" href="/rfq">Cancel</a></div>
+    </form></div>`;
+}
+
+export function rfqDetailPage(r: any, quotes: any[], isOwner: boolean, csrf: string, msg?: string, err?: string): SafeHtml {
+  return html`<div class="container b-page"><p class="small"><a href="/rfq">&larr; All requests</a></p>
+    <h1>${r.title} <span class="badge ${r.status === 'open' ? 'badge-ok' : ''}">${r.status}</span></h1>${flash(msg)}${flash(err, 'err')}
+    <section class="card card-pad"><dl class="b-dl">
+      <dt>Quantity</dt><dd>${r.quantity} ${r.unit}</dd>
+      ${r.target_price ? html`<dt>Target price</dt><dd>${usd(r.target_price)} / ${r.unit}</dd>` : ''}
+      ${r.category_name ? html`<dt>Category</dt><dd>${r.category_name}</dd>` : ''}
+      ${r.ship_to_country ? html`<dt>Ship to</dt><dd>${r.ship_to_country}</dd>` : ''}
+      <dt>Posted</dt><dd>${when(r.created_at)}</dd></dl>
+      ${r.description ? html`<p class="b-pre">${r.description}</p>` : ''}</section>
+    ${isOwner ? html`<h2>Quotes received (${quotes.length})</h2>${quotes.length ? quotes.map((q) => html`<article class="card card-pad b-quote">
+      <div class="between"><div><a href="/${q.vendor_slug}"><b>${q.company_name}</b></a> ${q.verified ? html`<span class="badge badge-ok">Verified</span>` : ''}</div>
+        <span class="badge ${q.status === 'accepted' ? 'badge-ok' : q.status === 'rejected' ? 'badge-danger' : 'badge-warn'}">${q.status}</span></div>
+      <p><b>${usd(q.unit_price)}</b> per ${r.unit}${q.moq ? ' - MOQ ' + q.moq : ''}${q.lead_time_days ? ' - lead time ' + q.lead_time_days + ' days' : ''}</p>
+      ${q.message ? html`<p class="b-pre small">${q.message}</p>` : ''}
+      <div class="row">
+        <a class="btn btn-outline btn-sm" href="/messages/start?vendor=${q.vendor_id}">Message supplier</a>
+        ${q.status === 'sent' && r.status === 'open' ? html`
+          <form method="post" action="/rfq/${r.id}/quotes/${q.id}/accept">${csrfField(csrf)}<button class="btn btn-primary btn-sm">Accept quote</button></form>
+          <form method="post" action="/rfq/${r.id}/quotes/${q.id}/reject">${csrfField(csrf)}<button class="btn btn-ghost btn-sm">Reject</button></form>` : ''}
+      </div></article>`) : html`<p class="muted">No quotes yet. Suppliers will respond soon.</p>`}`
+    : html`<p class="muted">${quotes.length} supplier${quotes.length === 1 ? ' has' : 's have'} quoted so far. Suppliers can respond from their seller center.</p>`}</div>`;
+}
+
+export function accountPage(u: any, addrs: AddressRow[], notes: any[], csrf: string, msg?: string, err?: string, editing?: AddressRow | null): SafeHtml {
+  return html`<div class="container b-page"><h1>My account</h1>${flash(msg)}${flash(err, 'err')}
+    <div class="b-account-grid">
+      <section class="card card-pad"><h2>Profile</h2>
+        <form method="post" action="/account/profile" class="stack">${csrfField(csrf)}
+          <p class="small muted">${u.email} - @${u.username}</p>
+          <label class="form-row"><span class="label">Full name</span><input class="input" name="full_name" value="${u.full_name ?? ''}" maxlength="100"></label>
+          <label class="form-row"><span class="label">Phone</span><input class="input" name="phone" value="${u.phone ?? ''}" maxlength="30" inputmode="tel"></label>
+          <label class="form-row"><span class="label">Country</span><select class="input" name="country"><option value="">Select...</option>${COUNTRIES.map((c) => html`<option ${u.country === c ? raw('selected') : ''}>${c}</option>`)}</select></label>
+          <button class="btn btn-primary">Save profile</button></form>
+      </section>
+      <section class="card card-pad"><h2>Change password</h2>
+        <form method="post" action="/account/password" class="stack">${csrfField(csrf)}
+          <label class="form-row"><span class="label">Current password</span><input class="input" type="password" name="current" autocomplete="current-password" required></label>
+          <label class="form-row"><span class="label">New password (min 8 characters)</span><input class="input" type="password" name="next" minlength="8" autocomplete="new-password" required></label>
+          <label class="form-row"><span class="label">Confirm new password</span><input class="input" type="password" name="confirm" minlength="8" autocomplete="new-password" required></label>
+          <button class="btn btn-primary">Update password</button></form>
+      </section>
+    </div>
+    <section class="card card-pad"><h2>Addresses</h2>
+      ${addrs.length ? html`<ul class="b-list">${addrs.map((a) => html`<li class="b-addr-row"><div class="grow">${addressLine(a)} ${a.is_default ? html`<span class="badge badge-ok">Default</span>` : ''}</div>
+        <a class="btn btn-sm btn-outline" href="/account?edit=${a.id}#address-form">Edit</a>
+        ${a.is_default ? '' : html`<form method="post" action="/account/address/${a.id}/default">${csrfField(csrf)}<button class="btn btn-sm btn-ghost">Make default</button></form>`}
+        <form method="post" action="/account/address/${a.id}/delete" data-confirm="Delete this address?">${csrfField(csrf)}<button class="btn btn-sm btn-ghost">Delete</button></form></li>`)}</ul>` : html`<p class="muted">No saved addresses.</p>`}
+      <h3 id="address-form">${editing ? 'Edit address' : 'Add a new address'}</h3>
+      <form method="post" action="/account/address" data-validate novalidate>${csrfField(csrf)}${editing ? html`<input type="hidden" name="id" value="${editing.id}">` : ''}
+        ${addressFields(editing ?? {})}
+        <label class="checkbox"><input type="checkbox" name="is_default" value="1" ${editing?.is_default ? raw('checked') : ''}> Make default</label>
+        <div class="form-actions"><button class="btn btn-primary">${editing ? 'Save address' : 'Add address'}</button>${editing ? html` <a class="btn btn-ghost" href="/account">Cancel</a>` : ''}</div></form>
+    </section>
+    <section class="card card-pad"><div class="between"><h2>Notifications</h2>
+      <form method="post" action="/account/notifications/read">${csrfField(csrf)}<button class="btn btn-sm btn-ghost">Mark all read</button></form></div>
+      ${notes.length ? html`<ul class="b-list">${notes.map((n) => html`<li class="b-note ${n.read ? '' : 'unread'}">${n.link ? html`<a href="${n.link}">${n.body}</a>` : n.body} <span class="muted small">${when(n.created_at)}</span></li>`)}</ul>` : html`<p class="muted">No notifications.</p>`}
+    </section></div>`;
+}

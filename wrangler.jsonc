@@ -1,0 +1,30 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "bluxury-ecommerce-website",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-06-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": true },
+  "observability": { "enabled": true },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "bluxury-db", "database_id": "369dbda3-cf00-4ea8-a8c8-c44c6bb6e211", "migrations_dir": "migrations" }
+  ],
+  "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "bluxury-media" }],
+  "kv_namespaces": [{ "binding": "KV", "id": "90e7b78588be482980722cb1372b42c4" }],
+  "durable_objects": {
+    "bindings": [
+      { "name": "CART", "class_name": "CartDO" },
+      { "name": "CHAT", "class_name": "ChatRoomDO" },
+      { "name": "INVENTORY", "class_name": "InventoryDO" }
+    ]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["CartDO", "ChatRoomDO", "InventoryDO"] }],
+  "queues": {
+    "producers": [{ "binding": "EVENTS", "queue": "bluxury-events" }],
+    "consumers": [{ "queue": "bluxury-events", "max_batch_size": 10, "max_batch_timeout": 5 }]
+  },
+  "ai": { "binding": "AI" },
+  "analytics_engine_datasets": [{ "binding": "ANALYTICS", "dataset": "bluxury_events" }],
+  "triggers": { "crons": ["0 3 * * *"] },
+  "vars": { "SITE_NAME": "B Luxury", "ENVIRONMENT": "production" }
+}
