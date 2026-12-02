@@ -59,6 +59,8 @@ body{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 <li>Buyer features</li>
 <li>Seller center</li>
 <li>Vendor storefronts and vendor apps</li>
+<li>Live notifications and chat</li>
+<li>Images and storage clean-up</li>
 <li>Admin and approvals</li>
 <li>Installable apps and updates</li>
 <li>Security</li>
@@ -138,7 +140,7 @@ body{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 <g fill="#fff" stroke="#0a5c4c" stroke-width="1.4">
 <rect x="440" y="10" width="270" height="34" rx="6"/><rect x="440" y="52" width="270" height="34" rx="6"/><rect x="440" y="94" width="270" height="34" rx="6"/><rect x="440" y="136" width="270" height="34" rx="6"/><rect x="440" y="178" width="270" height="34" rx="6"/><rect x="440" y="220" width="270" height="34" rx="6"/><rect x="440" y="262" width="270" height="34" rx="6"/><rect x="440" y="304" width="270" height="34" rx="6"/><rect x="440" y="346" width="270" height="30" rx="6"/>
 </g>
-<g fill="#033c2f"><text x="452" y="32">D1 (SQLite): all relational data</text><text x="452" y="74">R2: images and uploads</text><text x="452" y="116">KV: sessions, rate limits, cache, site:hero</text><text x="452" y="158">Durable Objects: Cart · Chat · Inventory</text><text x="452" y="200">Queues: async events</text><text x="452" y="242">Workers AI: AI search, descriptions</text><text x="452" y="284">Analytics Engine: events</text><text x="452" y="326">Images: resized app icons</text><text x="452" y="366">Static assets: CSS, JS, icons, sw.js</text></g>
+<g fill="#033c2f"><text x="452" y="32">D1 (SQLite): all relational data</text><text x="452" y="74">R2: images and uploads</text><text x="452" y="116">KV: sessions, rate limits, cache, site:hero</text><text x="452" y="158">Durable Objects: Cart · Chat · Inventory · Notify</text><text x="452" y="200">Queues: async events</text><text x="452" y="242">Workers AI: AI search, descriptions</text><text x="452" y="284">Analytics Engine: events</text><text x="452" y="326">Images: resized app icons</text><text x="452" y="366">Static assets: CSS, JS, icons, sw.js</text></g>
 <g stroke="#56685f" stroke-width="1.2" marker-end="url(#a)" fill="none"><path d="M375 105L438 27"/><path d="M375 105L438 69"/><path d="M375 105L438 111"/><path d="M375 105L438 153"/><path d="M375 110L438 195"/><path d="M375 115L438 237"/><path d="M375 120L438 279"/><path d="M375 125L438 321"/><path d="M375 130L438 361"/></g>
 </svg>
 <div class="cap">Figure 1. Every client talks to one main Worker. The vendor-app address is a thin Worker that forwards to it.</div>
@@ -156,13 +158,13 @@ body{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 <tr><td>D1</td><td><code>DB</code></td><td>All relational data: users, vendors, products, orders, chats, reviews…</td></tr>
 <tr><td>R2</td><td><code>MEDIA</code></td><td>Product and vendor images, served at <code>/media/&lt;key&gt;</code> with ETag, Range and long cache</td></tr>
 <tr><td>KV</td><td><code>KV</code></td><td>Sessions (30 days), rate limits, session-revocation stamps, cached categories, the home banner (<code>site:hero</code>)</td></tr>
-<tr><td>Durable Objects</td><td><code>CART</code>, <code>CHAT</code>, <code>INVENTORY</code></td><td>One cart per user or guest; one live chat room per conversation; one stock lock per product</td></tr>
+<tr><td>Durable Objects</td><td><code>CART</code>, <code>CHAT</code>, <code>INVENTORY</code>, <code>NOTIFY</code></td><td>One cart per user or guest; one live chat room per conversation; one stock lock per product; one live-notification hub per user</td></tr>
 <tr><td>Queues</td><td><code>EVENTS</code></td><td>Background work: notifications, sold counts, analytics, search indexing</td></tr>
 <tr><td>Workers AI</td><td><code>AI</code></td><td>AI-mode search, product description writer, query suggestions (falls back gracefully)</td></tr>
 <tr><td>Analytics Engine</td><td><code>ANALYTICS</code></td><td>Event datapoints for tracking and orders</td></tr>
 <tr><td>Images</td><td><code>IMAGES</code></td><td>Resizes vendor logos into 192 px and 512 px PNG app icons</td></tr>
 <tr><td>Version metadata</td><td><code>CF_VERSION_METADATA</code></td><td>Deploy id stamped into <code>sw.js</code>, so every deploy triggers the app <i>Update</i> button</td></tr>
-<tr><td>Cron Triggers</td><td>–</td><td>03:00 UTC nightly: recompute ratings, trim old page views and dedupe rows, refresh the category cache</td></tr>
+<tr><td>Cron Triggers</td><td>–</td><td>03:00 UTC nightly: recompute ratings, trim old page views and dedupe rows, refresh the category cache, delete uploaded images that were never saved</td></tr>
 <tr><td>Service binding</td><td><code>MAIN</code> (apps-worker)</td><td>Lets the vendor-app address call the main Worker directly</td></tr>
 </table>
 <h3>Durable Objects in detail</h3>
@@ -171,6 +173,7 @@ body{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 <tr><td><code>CartDO</code></td><td><code>u&lt;userId&gt;</code> or <code>a&lt;cookie&gt;</code></td><td>Add, set, remove, clear and merge lines. <code>/priced</code> recalculates tier prices, MOQ and stock from D1 on every read, so client prices are never trusted. A guest cart merges into the user's cart at sign-in.</td></tr>
 <tr><td><code>InventoryDO</code></td><td><code>p&lt;productId&gt;</code></td><td>Serialises reserve, release and commit so two buyers can't buy the last unit</td></tr>
 <tr><td><code>ChatRoomDO</code></td><td><code>conv&lt;id&gt;</code></td><td>WebSocket Hibernation API: history, live messages, typing and presence. Persists to D1.</td></tr>
+<tr><td><code>NotifyHubDO</code></td><td><code>u&lt;userId&gt;</code></td><td>Holds each signed-in user's open pages (WebSocket Hibernation API). Every new notification is pushed to all of them instantly.</td></tr>
 </table>
 </section>
 
@@ -216,7 +219,7 @@ body{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 │                             provision, deploy.ps1 / deploy.sh
 ├─ public/
 │  ├─ css/   app.css buyer.css seller.css store.css admin.css pwa.css
-│  ├─ js/    market.js buyer.js seller.js pwa.js
+│  ├─ js/    market.js buyer.js seller.js pwa.js live.js
 │  ├─ img/ icons/             logo, favicons, app icons
 │  └─ sw.js offline.html      service worker and offline page
 ├─ src/
@@ -226,12 +229,13 @@ body{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 │  ├─ lib/                    auth (PBKDF2), session, html (escaping template),
 │  │                          reserved slugs, approval, root (app handle),
 │  │                          storeskin (vendor-app link rewriting),
-│  │                          lettericon (PNG icon encoder)
+│  │                          lettericon (PNG icon encoder),
+│  │                          mediaclean (R2 clean-up), appsurl (share links)
 │  ├─ routes/                 pwa media auth market buyer api admin admin-main
 │  │                          seller store
 │  ├─ views/                  layout.ts (page shell, store chrome), ui.ts
 │  │                          (components, icons) + admin/ buyer/ seller/ store/
-│  ├─ do/                     cart.ts chat.ts inventory.ts pricing.ts
+│  ├─ do/                     cart.ts chat.ts inventory.ts notify.ts pricing.ts
 │  ├─ queue/index.ts          queue consumer and cron
 │  └─ ai/index.ts             Workers AI helpers
 ├─ test/smoke.mjs             end-to-end smoke test (14 checks)
@@ -241,7 +245,7 @@ body{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 <li><b>TypeScript and Hono:</b> each file in <code>src/routes/</code> is a small Hono app, mounted in <code>index.ts</code>. Handlers read <code>c.env</code> (bindings) and <code>c.var</code> (user, csrf).</li>
 <li><b>Views are functions that return HTML:</b> <code>html`…`</code> from <code>src/lib/html.ts</code> escapes every value automatically. Raw HTML needs an explicit <code>raw()</code>.</li>
 <li><b>One page shell:</b> <code>layout.ts</code> builds <code>&lt;head&gt;</code>, header, footer and bottom navigation for four chromes: <code>market</code>, <code>seller</code>, <code>store</code> and <code>bare</code>. Vendor pages pass a <code>store</code> option, which swaps in the vendor's manifest, icon, title and chrome.</li>
-<li><b>Small vanilla JavaScript:</b> progressive enhancement only, so pages work without it. <code>market.js</code> handles the cart badge, tabs, gallery and theme; <code>buyer.js</code> handles chat and checkout; <code>seller.js</code> handles the editors and uploads; <code>pwa.js</code> handles install, updates and offline.</li>
+<li><b>Small vanilla JavaScript:</b> progressive enhancement only, so pages work without it. <code>market.js</code> handles the cart badge, tabs, gallery and theme; <code>buyer.js</code> handles chat and checkout; <code>seller.js</code> handles the editors and uploads; <code>pwa.js</code> handles install, updates and offline; <code>live.js</code> handles live notifications.</li>
 <li><b>Money</b> is an integer number of US cents everywhere; <code>usd()</code> formats it. Times are UTC. IDs are integers.</li>
 <li><b>SQL</b> always uses bound parameters. Public queries include the visibility rule <code>v.status='active' AND v.approval_status='approved'</code>.</li>
 </ul>
@@ -321,6 +325,9 @@ body{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 <tr><td>Own service worker scope</td><td><code>/sw.js</code> registered with scope <code>/&lt;slug&gt;/</code>, with its own update button</td></tr>
 <tr><td>Stays inside its scope</td><td>Store home is always <code>/&lt;slug&gt;/</code> (with the slash). <code>/&lt;slug&gt;</code> redirects there, so Chrome never shows its out-of-app address bar</td></tr>
 <tr><td>Vendor-only data</td><td>Cart, orders, messages and wishlist are filtered with <code>?shop=&lt;slug&gt;</code>. Messages opens the chat with this vendor directly</td></tr>
+<tr><td>Own colours</td><td>The top bar behind the search bar and the large home card use the colour the vendor picks in Seller center → My store (darkened slightly only if white text would be hard to read). Stores without a colour keep the B Luxury emerald.</td></tr>
+<tr><td>Banner strip</td><td>The banner image the vendor uploads shows in a strip right under the search bar on the home screen (the main admin's banner does the same on the B Luxury home)</td></tr>
+<tr><td>Pull to refresh</td><td>On the home screen, pulling down from the top shows a small spinner and reloads the page</td></tr>
 <tr><td>"Powered by B Luxury"</td><td>Shown on the website only (<code>.web-only</code>), hidden inside the installed app</td></tr>
 </table>
 <h3>Install flow</h3>
@@ -335,6 +342,7 @@ body{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 <li>Forwards everything to the main Worker through a service binding.</li>
 <li>Never shows marketplace pages. <code>/cart</code>, <code>/search</code>, <code>/login</code>, <code>/p/&lt;id&gt;</code>, <code>/</code> and similar are redirected into the vendor's own pages, based on the store the visitor came from. <code>/admin</code> and <code>/seller</code> go to the main address.</li>
 <li>Pages there always use the vendor-only cart (html class <code>vendor-scope</code>).</li>
+<li><b>Share links use it.</b> The store link, QR code, Share, WhatsApp and Email buttons in the Seller dashboard give this address. A friend who has the B Luxury app installed therefore opens the link in Chrome, not inside B Luxury, and can install the store's own app. Stores still awaiting approval keep the main address so the owner can preview them.</li>
 </ul>
 <div style="break-inside:avoid"><h3>Cart rules</h3>
 <table>
@@ -345,7 +353,64 @@ body{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 </section>
 
 <section>
-<h2>12. Admin and approvals</h2>
+<h2>12. Live notifications and chat</h2>
+<p>Everything that concerns a user arrives on their open pages and apps at once, with no polling.</p>
+<div class="fig">
+<svg viewBox="0 0 700 170" width="660" font-family="Segoe UI,sans-serif" font-size="12">
+<defs><marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#56685f"/></marker></defs>
+<g fill="#fff" stroke="#b78d44" stroke-width="1.5"><rect x="5" y="20" width="150" height="40" rx="8"/><rect x="5" y="70" width="150" height="40" rx="8"/><rect x="5" y="120" width="150" height="40" rx="8"/></g>
+<g fill="#033c2f" text-anchor="middle"><text x="80" y="44">Buyer pays an order</text><text x="80" y="94">Seller ships / quotes</text><text x="80" y="144">Someone sends a message</text></g>
+<rect x="200" y="55" width="150" height="60" rx="8" fill="#033c2f"/><text x="275" y="80" fill="#fff" text-anchor="middle" font-weight="600">Worker</text><text x="275" y="98" fill="#c9ddd5" text-anchor="middle" font-size="10.5">store row + pushLive()</text>
+<rect x="395" y="55" width="140" height="60" rx="8" fill="#0a5c4c"/><text x="465" y="80" fill="#fff" text-anchor="middle" font-weight="600">NotifyHubDO</text><text x="465" y="98" fill="#c9ddd5" text-anchor="middle" font-size="10.5">u&lt;userId&gt;</text>
+<g fill="#fff" stroke="#0a5c4c" stroke-width="1.4"><rect x="575" y="20" width="120" height="40" rx="8"/><rect x="575" y="70" width="120" height="40" rx="8"/><rect x="575" y="120" width="120" height="40" rx="8"/></g>
+<g fill="#033c2f" text-anchor="middle"><text x="635" y="44">Phone app</text><text x="635" y="94">Vendor app</text><text x="635" y="144">Browser tab</text></g>
+<g stroke="#56685f" stroke-width="1.3" fill="none" marker-end="url(#b)"><path d="M155 40L198 72"/><path d="M155 90H198"/><path d="M155 140L198 108"/><path d="M350 85H393"/><path d="M535 80L573 42"/><path d="M535 85H573"/><path d="M535 90L573 138"/></g>
+</svg>
+<div class="cap">Figure 2. A notification is stored in D1 and pushed through the user's hub to every page they have open.</div>
+</div>
+<h3>How a live notification works</h3>
+<ol>
+<li>Every signed-in page loads <code>/js/live.js</code>, which opens one WebSocket to <code>/ws/notify</code>. The Worker checks the session and forwards it to that user's <code>NotifyHubDO</code> (<code>u&lt;userId&gt;</code>).</li>
+<li>Whenever a notification row is written (new order, order shipped or delivered, refund request, new message, quote, business approval), the same code calls <code>pushLive()</code>. The hub sends it to every open socket. Locally this measured about 76 ms end to end.</li>
+<li>The page then shows:
+  <ul>
+    <li>a toast with an <i>Open</i> button;</li>
+    <li>the unread count in the tab title and on the app icon (where the phone supports app badges);</li>
+    <li>a system notification when the app is in the background and the user allowed alerts. The page offers this once, with "Turn on" or "Not now", and tapping the notification opens the right page.</li>
+  </ul></li>
+<li>If the user is looking at their orders or messages list, that page refreshes itself, so a new order appears without touching anything.</li>
+<li>Inside a vendor app, notification links stay inside that app (<code>/&lt;slug&gt;/x/…</code>).</li>
+<li>The socket reconnects by itself within a second when the phone wakes, the page becomes visible or the network returns. Keep-alive pings are answered by Cloudflare without waking the hub.</li>
+</ol>
+<h3>Chat</h3>
+<ul>
+<li><b>Instant bubbles:</b> a sent message appears immediately (slightly faded). The server confirms it with the same client id, usually within about 60 ms (measured locally), and the bubble turns solid. A failed send is marked "not sent".</li>
+<li><b>No lost messages:</b> messages typed while reconnecting wait in an outbox and go out as soon as the connection is back. History reloads on reconnect without losing unsent bubbles.</li>
+<li><b>Fast server path:</b> <code>ChatRoomDO</code> saves the message, delivers it to everyone in the room, then does the slower work in the background: conversation timestamp, alerts for the other person, queue event.</li>
+<li>If the other person isn't in the chat room, they get a live notification (above) and a stored notification.</li>
+</ul>
+<div class="note"><b>When the app is fully closed:</b> alerts arrive the next time the app opens (unread count, notifications page). Alerts on a locked phone with the app closed need Web Push (VAPID keys and a push subscription per device). That is the next step if required.</div>
+</section>
+
+<section>
+<h2>13. Images and storage clean-up</h2>
+<p>Images live in Cloudflare R2. Uploads get a new random name (<code>vendors/&lt;id&gt;/&lt;uuid&gt;.jpg</code>), so a new photo shows at once everywhere, with no stale cached copy. R2 is kept in step with the database (<code>src/lib/mediaclean.ts</code>):</p>
+<table>
+<tr><th>When</th><th>What is deleted from R2</th></tr>
+<tr><td>A product is edited and photos are removed or replaced</td><td>The photos no longer used</td></tr>
+<tr><td>A product is deleted (single or bulk)</td><td>All of its photos. Products that already have orders are archived instead of deleted, because the order records need them.</td></tr>
+<tr><td>A vendor replaces or removes the logo or home banner</td><td>The old logo or banner file</td></tr>
+<tr><td>The main admin replaces the B Luxury home banner</td><td>The old banner file</td></tr>
+<tr><td>The main admin removes a business</td><td>Every file of that business</td></tr>
+<tr><td>Nightly (cron)</td><td>Uploads older than a day that were never saved into a product, store or banner</td></tr>
+</table>
+<p>A file is deleted only after checking that no product, logo, banner or homepage setting still uses it. Only uploaded files (<code>vendors/…</code>, <code>admin/…</code>) are ever touched. The clean-up runs in the background, so saving stays fast.</p>
+<h3>Deleting products</h3>
+<p>Seller center → Products offers <b>Delete</b> for a single product (on its edit page) and for a selection (bulk bar), next to Archive, Publish and Draft. The confirmation explains that the delete is permanent and that products with orders are archived instead.</p>
+</section>
+
+<section>
+<h2>14. Admin and approvals</h2>
 <table>
 <tr><th>Role</th><th>Permissions</th></tr>
 <tr><td>Guest</td><td>Browse approved stores, search, guest cart</td></tr>
@@ -366,7 +431,7 @@ body{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 </section>
 
 <section>
-<h2>13. Installable apps and updates</h2>
+<h2>15. Installable apps and updates</h2>
 <table>
 <tr><th>App</th><th>Manifest</th><th>Scope</th></tr>
 <tr><td>B Luxury (Shopper)</td><td><code>/manifest/shopper.webmanifest</code></td><td><code>/</code></td></tr>
@@ -393,7 +458,7 @@ body{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 </section>
 
 <section>
-<h2>14. Security</h2>
+<h2>16. Security</h2>
 <ul>
 <li><b>Passwords:</b> PBKDF2-SHA256 with 100,000 iterations and a 16-byte random salt (WebCrypto). Nobody can read an existing password, not even the main admin.</li>
 <li><b>Rate limits:</b> 8 failed logins per 15 minutes per IP and username; 10 signups per hour per IP.</li>
@@ -404,17 +469,17 @@ body{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 <li><b>Secrets:</b> none in the repository. Passwords and keys stay in git-ignored local files and Worker secrets.</li>
 </ul>
 <div class="note"><b>Before a real launch:</b> change the main admin password to a long passphrase, add two-factor sign-in and email password reset, add Turnstile and WAF rate limits, connect a real payment provider (payments are simulated escrow), and remove the demo accounts.</div>
-<h2 style="margin-top:22px">15. Design system</h2>
+<h2 style="margin-top:22px">17. Design system</h2>
 <ul>
 <li>Colours are sampled from the B Luxury logo: deep emerald (<code>#033c2f</code>, <code>#0a5c4c</code>) and gold (<code>#b78d44</code>, <code>#f1c56c</code>) on white, with a light and dark theme switch.</li>
 <li>Serif headings with clean sans-serif body text. Line icons come from one SVG icon set in <code>ui.ts</code>.</li>
 <li>Responsive from 320 px phones to wide desktops. Phones get the app-style bottom tab bar, and installed apps get safe-area padding and native-feeling touch behaviour.</li>
-<li>Vendors can set an accent colour that replaces the brand colour inside their store.</li>
+<li>Vendors can set their own colour. Inside their store and app it replaces the brand colour on the top bar, the search area, buttons and the large home card.</li>
 </ul>
 </section>
 
 <section>
-<h2>16. Run it locally</h2>
+<h2>18. Run it locally</h2>
 <pre># requirements: Node.js 20+, npm
 git clone https://github.com/hasyaramprakash7/B-Luxury-ecommerce-Alibaba-designed-website.git
 cd B-Luxury-ecommerce-Alibaba-designed-website
@@ -425,7 +490,7 @@ $env:SUPERADMIN_USERNAME="&lt;username&gt;"; $env:SUPERADMIN_PASSWORD="&lt;long 
 node scripts/create-superadmin.mjs
 npm run dev                       # http://localhost:8787</pre>
 <p>Local data lives in <code>.wrangler/state</code> (git-ignored). Everything runs offline in Wrangler's local simulator, including D1, R2, KV, Durable Objects and Queues.</p>
-<h2 style="margin-top:22px">17. Deploy and operate</h2>
+<h2 style="margin-top:22px">19. Deploy and operate</h2>
 <pre>npx wrangler login
 node scripts/provision.mjs                      # first time: D1, KV, Queue, R2
 npx wrangler d1 migrations apply bluxury-db --remote
@@ -445,13 +510,14 @@ node scripts/create-superadmin.mjs --remote     # with SUPERADMIN_* set</pre>
 </section>
 
 <section>
-<h2>18. Testing</h2>
+<h2>20. Testing</h2>
 <ul>
 <li><code>npm run typecheck</code>: TypeScript checks across the whole project.</li>
 <li><code>npm test</code> with <code>BASE_URL</code> set: 14 end-to-end smoke checks across the main buyer, seller, admin and store flows (see <code>test/smoke.mjs</code>). They create throw-away <code>@example.com</code> accounts.</li>
+<li>Live checks run locally for this release: admin live alert 76 ms after a seller signs up; five chat messages confirmed in about 62–64 ms each; ping answered; uploaded photo served, then removed from R2 when its product was deleted.</li>
 <li>Manual phone checks: install the B Luxury app and a vendor app; check the cart rules, the Messages tab, the update button and that no address bar appears.</li>
 </ul>
-<h2 style="margin-top:22px">19. Extending the project</h2>
+<h2 style="margin-top:22px">21. Extending the project</h2>
 <table>
 <tr><th>To add…</th><th>Do this</th></tr>
 <tr><td>A page</td><td>Add <code>app.get()</code> in the matching <code>src/routes/*.ts</code> file and render with <code>page()</code> / <code>layout()</code>. If it's a shared buyer page, add its path to <code>SHARED</code> in <code>storeskin.ts</code> so vendor apps reuse it.</td></tr>
@@ -461,14 +527,15 @@ node scripts/create-superadmin.mjs --remote     # with SUPERADMIN_* set</pre>
 <tr><td>Semantic search</td><td>Create a Vectorize index and add the <code>VECTORS</code> binding. The code already uses it when present.</td></tr>
 <tr><td>Real payments</td><td>Replace the simulated escrow in <code>buyer.ts</code> checkout with a payment provider (Stripe, Razorpay…) and webhooks.</td></tr>
 </table>
-<h2 style="margin-top:22px">20. Limitations and next steps</h2>
+<h2 style="margin-top:22px">22. Limitations and next steps</h2>
 <ul>
 <li>Payments are simulated. Connect a real payment provider before taking money.</li>
 <li>No email sending yet (password reset by email, order emails).</li>
+<li>Alerts while the app is fully closed need Web Push (VAPID keys, a push subscription per device). Today alerts are live while the app or a tab is open, and waiting in the notifications page otherwise.</li>
 <li>iPhone can't install with one tap; Apple only allows Share → Add to Home Screen.</li>
 <li>Inside the installed B Luxury app, installing a vendor app needs Chrome. The button opens Chrome, and the user taps Install there.</li>
 <li>Vendor apps on the Play Store need a Google Play developer account and review.</li>
-<li>Hardening items are listed in section 14.</li>
+<li>Hardening items are listed in section 16.</li>
 </ul>
 </section>
 </body></html>

@@ -87,6 +87,8 @@ More detail: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 - **Buyers:** luxury sign-in/sign-up, cart grouped by supplier with a live badge count, checkout with simulated escrow, orders and a timeline, wishlist, reviews, live chat with suppliers (WebSocket), addresses, notifications.
 - **Sellers:** storefront `/<slug>/` with home, categories, products, profile, custom orders, contact and reviews. The Seller center covers products (multi-image upload), tier prices, variants, orders, RFQ quotes, inquiries, branding (logo, colour, home banner), analytics, QR code, and the *My app* page with an Android package kit.
 - **Vendor apps:** every store installs as its own app. Each one has the vendor's own logo, name, menu, search, bottom tabs (Home, Categories, Messages, Cart, Account) and an update button, and shows nothing from other vendors. Details are in the PDF and [docs/PWA-APPS.md](docs/PWA-APPS.md).
+- **Live and real-time:** live notifications for messages, orders, quotes and approvals (toast, system notification, unread count, self-refreshing orders and messages pages), instant chat with typing and online indicators, pull-to-refresh on the home pages.
+- **Storage stays clean:** deleting or replacing a product photo, logo or banner also deletes the file from Cloudflare R2, and a nightly job removes uploads that were never saved.
 - **Approvals:** new businesses and staff admins stay hidden or blocked until the main admin approves them. The main admin can also reject, suspend, reinstate or delete businesses.
 - **Apps:** Shopper, Seller and Admin progressive web apps, plus one app per vendor. The B Luxury app shows one update button; each vendor app shows its own.
 
