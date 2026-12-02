@@ -835,3 +835,9 @@ body[data-app=store] .st-navrow{display:flex}
 .is-app .store-top{box-shadow:0 2px 14px rgba(1,45,36,.3)}
 @media (min-width:861px){.is-app .store-actions .st-menu{display:grid}.is-app .store-tabs{max-width:560px;left:50%;transform:translateX(-50%);border-radius:18px 18px 0 0;border:1px solid var(--line)}}
 @media (display-mode: standalone){body{animation:appIn .22s ease-out}}
+
+/* Banner image strip right under the search bar (home: vendor banner in stores, admin banner on B Luxury) */
+.top-banner{display:block;margin:14px 0 0;border-radius:14px;overflow:hidden;background:var(--brand-900,#012d24);border:1px solid rgba(183,141,68,.35);box-shadow:0 6px 18px rgba(1,45,36,.12)}
+.top-banner img{display:block;width:100%;height:auto;max-height:240px;object-fit:cover}
+.top-banner + .hero{margin-top:14px}
+@media (max-width:760px){.top-banner{margin-top:10px;border-radius:12px}.top-banner + .hero{margin-top:10px}}

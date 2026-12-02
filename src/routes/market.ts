@@ -81,6 +81,7 @@ app.get('/', async (c) => {
   const heroBg = hero.key ? ` style="background-image:linear-gradient(135deg,rgba(1,45,36,.80),rgba(3,60,47,.45)),url('/media/${hero.key}');background-size:cover;background-position:center"` : '';
   const body = html`
 <div class="container">
+  ${hero.key ? html`<a class="top-banner" href="/search" aria-label="Browse all products"><img src="/media/${hero.key}" alt="" fetchpriority="high"></a>` : ''}
   <section class="hero" aria-label="Featured">
     <div class="hero-banner"${raw(heroBg)}>
       <span class="hero-eyebrow">Verified sourcing, worldwide</span>

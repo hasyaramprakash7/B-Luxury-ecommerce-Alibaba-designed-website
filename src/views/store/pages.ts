@@ -100,6 +100,7 @@ export function homePage(c: Ctx, featured: ProductCardData[], newest: ProductCar
   const v = c.v, b = '/' + v.slug, certs = certsOf(v), u = c.user;
   const bg = v.banner_key ? ` style="background-image:linear-gradient(135deg,rgba(1,45,36,.82),rgba(3,60,47,.55)),url('${esc(imgUrl(v.banner_key))}');background-size:cover;background-position:center"` : '';
   const body = html`
+  ${v.banner_key ? html`<a class="top-banner" href="${b}/products" aria-label="${v.company_name}: shop all products"><img src="${imgUrl(v.banner_key)}" alt="" fetchpriority="high"></a>` : ''}
   <section class="hero" aria-label="Featured">
     <div class="hero-banner"${raw(bg)}>
       <span class="hero-eyebrow">${v.business_type ?? 'Official store'}${where(v) ? ' · ' + where(v) : ''}</span>
