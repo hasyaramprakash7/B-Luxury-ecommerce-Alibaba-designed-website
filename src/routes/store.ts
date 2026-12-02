@@ -74,7 +74,7 @@ const APPROVED = (c: C) => (PREVIEW.has(c.req.raw) ? '1=1' : "v.approval_status=
 const SELECT = (c: C, extra = '') => `SELECT ${PRODUCT_CARD_SELECT} FROM products p JOIN vendors v ON v.id=p.vendor_id WHERE p.vendor_id=? AND p.status='active' AND v.status='active' AND ${APPROVED(c)} ${extra}`;
 const intOr = (s: unknown, d: number) => { const n = parseInt(String(s ?? ''), 10); return Number.isFinite(n) && n > 0 ? n : d; };
 
-app.get('/:slug', async (c) => {
+const home = async (c: C) => {
   const x = CTX.get(c.req.raw); if (!x) return c.notFound();
   const db = c.env.DB;
   const [featured, newest] = await Promise.all([
@@ -82,7 +82,9 @@ app.get('/:slug', async (c) => {
     db.prepare(SELECT(c, 'ORDER BY p.id DESC LIMIT 4')).bind(x.v.id).all<ProductCardData>(),
   ]);
   return c.html(homePage(x, featured.results, newest.results));
-});
+};
+app.get('/:slug', home);
+app.get('/:slug/', home);
 
 async function listProducts(c: C, categorySlug?: string) {
   const x = ctx(c), db = c.env.DB;
