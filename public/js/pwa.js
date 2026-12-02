@@ -267,6 +267,22 @@
     if (d.readyState === 'complete') reg(); else w.addEventListener('load', reg);
   }
 
+  // signed out: stop Web Push alerts for the previous account on this device
+  function dropPush() {
+    try { if (localStorage.getItem('bl_push') !== '1' || !d.body || d.body.hasAttribute('data-signed-in')) return; localStorage.removeItem('bl_push'); } catch (e) { return; }
+    if (!('serviceWorker' in nav) || !nav.serviceWorker.getRegistrations) return;
+    nav.serviceWorker.getRegistrations().then(function (rs) {
+      rs.forEach(function (r) {
+        r.pushManager && r.pushManager.getSubscription().then(function (s) {
+          if (!s) return;
+          fetch('/api/push/unsubscribe', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ endpoint: s.endpoint }) }).catch(function () {});
+          s.unsubscribe();
+        });
+      });
+    }).catch(function () {});
+  }
+  if (d.readyState === 'loading') d.addEventListener('DOMContentLoaded', dropPush); else dropPush();
+
   if (d.readyState === 'loading') d.addEventListener('DOMContentLoaded', function () { refresh(); maybeBanner(); });
   else { refresh(); maybeBanner(); }
   if (!navigator.onLine) w.dispatchEvent(new Event('offline'));

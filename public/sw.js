@@ -27,6 +27,18 @@ self.addEventListener('activate', (e) => {
   );
 });
 
+// Web Push: alerts that arrive while the app is closed (sent by src/lib/pushsend.ts, encrypted for this device)
+self.addEventListener('push', (e) => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch (_) { d = { body: e.data ? e.data.text() : '' }; }
+  const show = self.registration.showNotification(d.title || 'B Luxury', {
+    body: d.body || 'You have a new notification.', icon: d.icon || '/icons/shopper-192.png', badge: d.icon || '/icons/shopper-192.png',
+    tag: d.tag || 'bl', renotify: true, data: { url: d.url || '/' },
+  });
+  const badge = self.navigator && self.navigator.setAppBadge ? self.navigator.setAppBadge().catch(() => {}) : Promise.resolve();
+  e.waitUntil(Promise.all([show, badge]));
+});
+
 // tapping a system notification opens (or focuses) the page it points to
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();

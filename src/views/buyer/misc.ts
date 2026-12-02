@@ -122,7 +122,8 @@ export function accountPage(u: any, addrs: AddressRow[], notes: any[], csrf: str
         <div class="form-actions"><button class="btn btn-primary">${editing ? 'Save address' : 'Add address'}</button>${editing ? html` <a class="btn btn-ghost" href="/account">Cancel</a>` : ''}</div></form>
     </section>
     <section class="card card-pad"><div class="between"><h2>Notifications</h2>
-      <form method="post" action="/account/notifications/read">${csrfField(csrf)}<button class="btn btn-sm btn-ghost">Mark all read</button></form></div>
+      <span class="row"><button type="button" class="btn btn-sm btn-outline" data-push-enable>Turn on alerts</button><form method="post" action="/account/notifications/read">${csrfField(csrf)}<button class="btn btn-sm btn-ghost">Mark all read</button></form></span></div>
+      <p class="muted small">Alerts on this phone or computer for new messages and orders, even when the app is closed.</p>
       ${notes.length ? html`<ul class="b-list">${notes.map((n) => html`<li class="b-note ${n.read ? '' : 'unread'}">${n.link ? html`<a href="${n.link}">${n.body}</a>` : n.body} <span class="muted small">${when(n.created_at)}</span></li>`)}</ul>` : html`<p class="muted">No notifications.</p>`}
     </section></div>`;
 }

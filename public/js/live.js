@@ -25,6 +25,38 @@
     try { if (nav().setAppBadge) unread ? nav().setAppBadge(unread) : nav().clearAppBadge(); } catch (e) { /* unsupported */ }
   }
   function nav() { return navigator; }
+  function store(k, v) { try { if (v === undefined) return localStorage.getItem(k); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { return null; } return null; }
+  function pushOn() { return store('bl_push') === '1'; }
+  function csrf() { var m = d.querySelector('meta[name="csrf"]'); return m ? m.content : ''; }
+  function keyBytes(s) { var t = s.replace(/-/g, '+').replace(/_/g, '/'); var b = atob(t + '==='.slice((t.length + 3) % 4)); var a = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); return a; }
+  // Web Push: subscribe this device so alerts arrive even when the app is closed
+  function ensurePush() {
+    if (!('serviceWorker' in navigator) || !('PushManager' in w) || !('Notification' in w) || Notification.permission !== 'granted') return Promise.resolve(false);
+    return fetch('/api/push/key').then(function (r) { return r.json(); }).then(function (k) {
+      if (!k || !k.key) return false;
+      return navigator.serviceWorker.ready.then(function (reg) {
+        return reg.pushManager.getSubscription().then(function (sub) {
+          return sub || reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(k.key) });
+        }).then(function (sub) {
+          var j = sub.toJSON();
+          var app = (STORE && body.getAttribute('data-store-name')) || ({ seller: 'B Luxury Seller', admin: 'B Luxury Admin' })[body.getAttribute('data-app')] || 'B Luxury';
+          return fetch('/api/push/subscribe', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json', 'x-csrf-token': csrf() },
+            body: JSON.stringify({ endpoint: j.endpoint, keys: j.keys, scope: new URL(reg.scope).pathname, app: app }) });
+        }).then(function (r) { if (r && r.ok) { store('bl_push', '1'); return true; } return false; });
+      });
+    }).catch(function () { return false; });
+  }
+  function enableAlerts() {
+    store('bl_alerts_asked', '1');
+    var ask = Notification.permission === 'default' ? Notification.requestPermission() : Promise.resolve(Notification.permission);
+    return Promise.resolve(ask).then(function (p) { return p === 'granted' ? ensurePush() : false; });
+  }
+  // any [data-push-enable] button (account page) turns alerts on
+  d.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('[data-push-enable]'); if (!b) return;
+    e.preventDefault(); b.disabled = true;
+    enableAlerts().then(function (ok) { b.disabled = false; b.textContent = ok ? 'Alerts are on' : (Notification.permission === 'denied' ? 'Blocked in browser settings' : 'Turn on alerts'); });
+  });
 
   function toast(note) {
     var host = d.getElementById('toasts');
@@ -40,6 +72,7 @@
   function system(note) {
     try {
       if (!('Notification' in w) || Notification.permission !== 'granted' || d.visibilityState === 'visible') return;
+      if (pushOn()) return; // Web Push already shows it (avoids a double alert)
       var opts = { body: note.body, icon: '/icons/shopper-192.png', badge: '/icons/shopper-192.png', tag: (note.kind || 'note') + ':' + (note.link || ''), data: { url: local(note.link) || '/' } };
       if (navigator.serviceWorker && navigator.serviceWorker.controller) navigator.serviceWorker.ready.then(function (r) { r.showNotification(titleFor(note), opts); });
       else new Notification(titleFor(note), opts);
@@ -100,7 +133,7 @@
       var t = d.createElement('div'); t.className = 'pwa-toast';
       var s = d.createElement('span'); s.textContent = 'Get alerts for new messages and orders?'; t.appendChild(s);
       var b = d.createElement('button'); b.type = 'button'; b.className = 'pwa-toast-btn'; b.textContent = 'Turn on';
-      b.addEventListener('click', function () { try { localStorage.setItem('bl_alerts_asked', '1'); } catch (e) { /* ignore */ } Notification.requestPermission(); t.remove(); });
+      b.addEventListener('click', function () { enableAlerts(); t.remove(); });
       var x = d.createElement('button'); x.type = 'button'; x.className = 'pwa-toast-btn'; x.textContent = 'Not now';
       x.addEventListener('click', function () { try { localStorage.setItem('bl_alerts_asked', '1'); } catch (e) { /* ignore */ } t.remove(); });
       t.appendChild(b); t.appendChild(x); host.appendChild(t);
@@ -109,4 +142,6 @@
 
   connect();
   offerAlerts();
+  // keep this device's subscription registered (also after signing in as someone else)
+  if ('Notification' in w && Notification.permission === 'granted') setTimeout(ensurePush, 1500);
 })();

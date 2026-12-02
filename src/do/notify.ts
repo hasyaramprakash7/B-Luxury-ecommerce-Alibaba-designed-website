@@ -1,3 +1,4 @@
+import { pushToDevices } from '../lib/pushsend';
 // Live notifications: one Durable Object per user ("u<id>") holding that user's open WebSocket(s),
 // one per open tab or app. Anything that creates a notification row also pushes it here, so every open
 // page shows it at once (toast, badge, system notification) without polling.
@@ -35,10 +36,12 @@ export class NotifyHubDO implements DurableObject {
 
 /** Push a notification live to every open page of `userId`. Best effort, never throws. */
 export async function pushLive(env: Env, userId: number, note: LiveNote): Promise<void> {
+  // phones and computers with the app closed get it as a Web Push alert at the same time
+  const devices = pushToDevices(env, userId, note).catch(() => 0);
   try {
-    if (!env.NOTIFY || !userId) return;
-    await env.NOTIFY.get(env.NOTIFY.idFromName('u' + userId)).fetch('https://do/push', {
+    if (env.NOTIFY && userId) await env.NOTIFY.get(env.NOTIFY.idFromName('u' + userId)).fetch('https://do/push', {
       method: 'POST', body: JSON.stringify(note), headers: { 'content-type': 'application/json' },
     });
   } catch { /* user offline or DO unavailable: the stored notification still shows later */ }
+  await devices;
 }

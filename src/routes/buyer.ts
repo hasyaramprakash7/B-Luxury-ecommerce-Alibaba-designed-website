@@ -534,6 +534,27 @@ app.post('/messages/:id{[0-9]+}/send', requireUser, csrfCheck, async (c) => {
   return wantsJson(c) ? c.json({ ok: true }) : c.redirect(`/messages/${conv.id}`, 303);
 });
 
+/* Web Push: devices subscribe so alerts arrive even when the app is closed (src/lib/pushsend.ts). */
+app.get('/api/push/key', (c) => c.json({ key: c.env.VAPID_PUBLIC_KEY || null }, 200, { 'Cache-Control': 'public, max-age=3600' }));
+app.post('/api/push/subscribe', requireUser, csrfCheck, async (c) => {
+  let b: any; try { b = await c.req.json(); } catch { return c.json({ error: 'Invalid JSON' }, 400); }
+  const endpoint = String(b?.endpoint ?? ''), p256dh = String(b?.keys?.p256dh ?? ''), auth = String(b?.keys?.auth ?? '');
+  const scope = /^\/([a-z0-9][a-z0-9-]{0,60}\/|seller|admin)?$/.test(String(b?.scope ?? '/')) ? String(b.scope || '/') : '/';
+  const appName = String(b?.app ?? '').replace(/[<>]/g, '').slice(0, 60) || null;
+  let okUrl = false; try { okUrl = new URL(endpoint).protocol === 'https:'; } catch { /* bad */ }
+  if (!okUrl || endpoint.length > 1000 || !/^[A-Za-z0-9_-]{80,100}$/.test(p256dh) || !/^[A-Za-z0-9_-]{16,30}$/.test(auth)) return c.json({ error: 'Invalid subscription' }, 400);
+  await c.env.DB.prepare(`INSERT INTO push_subscriptions (user_id, endpoint, p256dh, auth, scope, app_name) VALUES (?,?,?,?,?,?)
+    ON CONFLICT(endpoint) DO UPDATE SET user_id=excluded.user_id, p256dh=excluded.p256dh, auth=excluded.auth, scope=excluded.scope, app_name=excluded.app_name`)
+    .bind(c.var.user!.id, endpoint, p256dh, auth, scope, appName).run();
+  return c.json({ ok: true });
+});
+app.post('/api/push/unsubscribe', async (c) => {
+  let b: any; try { b = await c.req.json(); } catch { return c.json({ error: 'Invalid JSON' }, 400); }
+  const endpoint = String(b?.endpoint ?? '').slice(0, 1000);
+  if (endpoint) await c.env.DB.prepare('DELETE FROM push_subscriptions WHERE endpoint = ?').bind(endpoint).run();
+  return c.json({ ok: true });
+});
+
 /* Live notifications socket: every signed-in page keeps one open (public/js/live.js). */
 app.get('/ws/notify', requireUser, async (c) => {
   if (c.req.header('upgrade')?.toLowerCase() !== 'websocket') return c.text('Expected WebSocket upgrade', 426);

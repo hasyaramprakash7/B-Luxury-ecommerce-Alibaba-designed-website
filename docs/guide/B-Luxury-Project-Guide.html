@@ -389,7 +389,15 @@ body{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 <li><b>Fast server path:</b> <code>ChatRoomDO</code> saves the message, delivers it to everyone in the room, then does the slower work in the background: conversation timestamp, alerts for the other person, queue event.</li>
 <li>If the other person isn't in the chat room, they get a live notification (above) and a stored notification.</li>
 </ul>
-<div class="note"><b>When the app is fully closed:</b> alerts arrive the next time the app opens (unread count, notifications page). Alerts on a locked phone with the app closed need Web Push (VAPID keys and a push subscription per device). That is the next step if required.</div>
+<h3>Web Push: alerts when the app is closed</h3>
+<ul>
+<li><b>Turning it on:</b> the user taps "Turn on alerts" (account page), "Order alerts" (seller dashboard) or the one-time offer. <code>live.js</code> asks for permission, subscribes the device with the site's public VAPID key and saves the subscription through <code>POST /api/push/subscribe</code> (signed-in, CSRF-checked, https endpoints only) in the <code>push_subscriptions</code> table (migration 0004).</li>
+<li><b>Sending:</b> <code>pushLive()</code> also calls <code>pushToDevices()</code> (<code>src/lib/pushsend.ts</code>). For every device of that user it encrypts the message (RFC 8291, aes128gcm) and signs a VAPID token (RFC 8292, ES256) with WebCrypto only (<code>src/lib/webpush.ts</code>, no libraries), then posts it to the browser's push service (Google, Mozilla, Apple).</li>
+<li><b>On the device:</b> the service worker's <code>push</code> handler shows the notification (vendor name and icon inside a vendor app) and sets the app badge; tapping it opens the right page. When the app is open, the live socket handles it and the page doesn't show a second alert.</li>
+<li><b>Clean-up:</b> subscriptions the push service reports as gone (404/410) are deleted; signing out removes the device's subscription.</li>
+<li><b>Keys:</b> <code>node scripts/vapid-keys.mjs --remote</code> sets them as Worker secrets once. <code>test/webpush.test.mjs</code> checks the signature and decrypts a real message like a device would.</li>
+<li><b>iPhone:</b> works for apps added to the Home Screen (iOS 16.4 or newer).</li>
+</ul>
 </section>
 
 <section>
@@ -503,6 +511,7 @@ node scripts/create-superadmin.mjs --remote     # with SUPERADMIN_* set</pre>
 <tr><td>Run SQL</td><td><code>npx wrangler d1 execute bluxury-db --remote --command "…"</code></td></tr>
 <tr><td>Back up the database</td><td><code>npx wrangler d1 export bluxury-db --remote --output backup.sql</code></td></tr>
 <tr><td>Roll back code</td><td><code>npx wrangler rollback</code></td></tr>
+<tr><td>Web Push keys (once)</td><td><code>node scripts/vapid-keys.mjs --remote</code></td></tr>
 <tr><td>Optional demo secrets</td><td><code>npx wrangler secret put DEMO_PASSWORD</code></td></tr>
 </table>
 <p><b>CI/CD:</b> <code>.github/workflows/deploy.yml</code> type-checks and deploys on every push to <code>main</code>. It needs the repository secrets <code>CLOUDFLARE_API_TOKEN</code> and <code>CLOUDFLARE_ACCOUNT_ID</code>.</p>
@@ -531,7 +540,7 @@ node scripts/create-superadmin.mjs --remote     # with SUPERADMIN_* set</pre>
 <ul>
 <li>Payments are simulated. Connect a real payment provider before taking money.</li>
 <li>No email sending yet (password reset by email, order emails).</li>
-<li>Alerts while the app is fully closed need Web Push (VAPID keys, a push subscription per device). Today alerts are live while the app or a tab is open, and waiting in the notifications page otherwise.</li>
+<li>Web Push alerts need the user to allow notifications on each device; on iPhone only after adding the app to the Home Screen.</li>
 <li>iPhone can't install with one tap; Apple only allows Share → Add to Home Screen.</li>
 <li>Inside the installed B Luxury app, installing a vendor app needs Chrome. The button opens Chrome, and the user taps Install there.</li>
 <li>Vendor apps on the Play Store need a Google Play developer account and review.</li>

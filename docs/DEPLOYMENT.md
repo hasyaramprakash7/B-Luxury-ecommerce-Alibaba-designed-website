@@ -40,6 +40,13 @@ node scripts/create-superadmin.mjs --remote
 ```
 `scripts/deploy.ps1` / `deploy.sh` run the provisioning + migrate + deploy sequence.
 
+## Web Push keys (alerts when the app is closed)
+```powershell
+node scripts/vapid-keys.mjs --remote   # once; sets VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY secrets, never prints the private key
+node scripts/vapid-keys.mjs --dev      # local development: writes them to .dev.vars (git-ignored)
+```
+Optional `VAPID_SUBJECT` (a `mailto:` or https URL) defaults to the site address. Changing the keys makes every device turn alerts on again.
+
 ## Secrets (optional)
 ```powershell
 npx wrangler secret put DEMO_PASSWORD          # shown on /admin/main/credentials (demo accounts only)

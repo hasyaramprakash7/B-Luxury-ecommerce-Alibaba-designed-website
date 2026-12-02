@@ -8,6 +8,10 @@ export interface Env {
   CHAT: DurableObjectNamespace;
   /** Live notifications, one hub per user (optional until the v2 migration is deployed). */
   NOTIFY?: DurableObjectNamespace;
+  /** Web Push (VAPID) keys, set as Worker secrets; push is skipped when missing. */
+  VAPID_PUBLIC_KEY?: string;
+  VAPID_PRIVATE_KEY?: string;
+  VAPID_SUBJECT?: string;
   INVENTORY: DurableObjectNamespace;
   EVENTS: Queue<AppEvent>;
   AI: Ai;

@@ -53,7 +53,7 @@ export function dashboardBody(d: DashData): SafeHtml {
   const kp = (label: string, val: number, href: string, hint = '') => html`<a class="kpi" href="${href}"><span class="kpi-v">${val}</span><span class="kpi-l">${label}</span>${hint ? html`<small>${hint}</small>` : ''}</a>`;
   return html`
   ${d.welcome ? html`<div class="sc-alert sc-ok" role="status">Welcome aboard! Your store is ready — share the link below and keep adding products.</div>` : ''}
-  <header class="sc-head"><h1>Welcome, ${d.vendor.company_name}</h1><div class="sc-head-act"><button type="button" class="sc-btn" data-install>${icon('install')}<span>Install Seller app</span></button><a class="sc-btn sc-btn-primary" href="/seller/products/new">${icon('plus')}<span>Add product</span></a></div></header>
+  <header class="sc-head"><h1>Welcome, ${d.vendor.company_name}</h1><div class="sc-head-act"><button type="button" class="sc-btn" data-push-enable title="Alerts for new orders and messages, even when the app is closed">${icon('bell')}<span>Order alerts</span></button><button type="button" class="sc-btn" data-install>${icon('install')}<span>Install Seller app</span></button><a class="sc-btn sc-btn-primary" href="/seller/products/new">${icon('plus')}<span>Add product</span></a></div></header>
   ${storeLinkCard(d.vendor, d.origin)}
   <section class="kpis" aria-label="Key numbers">
     ${kp('Products', d.kpi.products, '/seller/products')}
