@@ -88,7 +88,8 @@ const home = async (c: C) => {
   ]);
   return c.html(homePage(x, featured.results, newest.results, custom.results));
 };
-app.get('/:slug', home);
+// the app's scope is /<slug>/ : a page at /<slug> would show Chrome's out-of-app bar
+app.get('/:slug', (c) => { const x = CTX.get(c.req.raw); if (!x) return c.notFound(); const u = new URL(c.req.url); return c.redirect('/' + x.v.slug + '/' + u.search, 301); });
 app.get('/:slug/', home);
 
 async function listProducts(c: C, categorySlug?: string) {
