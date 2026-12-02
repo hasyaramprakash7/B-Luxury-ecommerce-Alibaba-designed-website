@@ -40,7 +40,8 @@
   var ua = nav.userAgent || '';
   var isIOS = /iphone|ipad|ipod/i.test(ua) || (nav.platform === 'MacIntel' && nav.maxTouchPoints > 1);
   var deferred = null;
-  var installed = standalone;
+  // a vendor store is "installed" only when this window IS that vendor's app (not when browsing it inside the B Luxury app)
+  var installed = standalone && (!STORE || d.documentElement.classList.contains('vendor-app'));
 
   // ---------- toasts
   function toast(msg, opts) {
@@ -97,12 +98,14 @@
     var steps = isIOS
       ? ['Open this page in <b>Safari</b> (not inside another app).', 'Tap the <b>Share</b> button at the bottom of the screen.', 'Scroll and choose <b>Add to Home Screen</b>, then tap <b>Add</b>.']
       : ['Open your browser menu (the three dots) or look for the install icon in the address bar.', 'Choose <b>Install app</b> or <b>Add to Home screen</b>.', 'Confirm. ' + name + ' appears with its own icon.'];
+    var link = STORE ? location.origin + '/' + STORE.slug : '';
+    if (STORE && standalone) steps = ['Copy the store link below.', 'Open it in <b>Chrome</b> (or <b>Safari</b> on iPhone).', 'Use the browser menu &rarr; <b>Install app</b> / <b>Add to Home Screen</b>. ' + name.replace(/[<>&]/g, '') + ' gets its own icon.'];
     sheet = d.createElement('div');
     sheet.className = 'pwa-sheet-wrap';
     sheet.innerHTML = '<div class="pwa-sheet-bg" data-close></div><div class="pwa-sheet" role="dialog" aria-modal="true" aria-labelledby="pwa-sheet-t">' +
       '<img src="' + ((app === 'store' && d.querySelector('link[rel="icon"]')) ? d.querySelector('link[rel="icon"]').getAttribute('href') : '/icons/' + app + '-192.png') + '" width="56" height="56" alt="" class="pwa-sheet-icon">' +
       '<h2 id="pwa-sheet-t">Install ' + name + '</h2><ol>' + steps.map(function (s) { return '<li>' + s + '</li>'; }).join('') + '</ol>' +
-      '<button type="button" class="btn btn-primary pwa-sheet-ok" data-close>Got it</button></div>';
+      (link ? '<button type="button" class="btn btn-gold" data-copy-link="' + link + '" style="margin-bottom:8px">Copy store link</button>' : '') + '<button type="button" class="btn btn-primary pwa-sheet-ok" data-close>Got it</button></div>';
     d.body.appendChild(sheet);
     sheet.addEventListener('click', function (e) { if (e.target.closest && e.target.closest('[data-close]')) closeSheet(); });
     d.addEventListener('keydown', onKey);
