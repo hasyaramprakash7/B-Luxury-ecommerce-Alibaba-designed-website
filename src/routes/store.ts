@@ -197,10 +197,12 @@ app.all('/:slug/x/*', async (c) => {
   const x = CTX.get(c.req.raw); if (!x) return c.notFound();
   const root = getRoot(); if (!root) return c.notFound();
   const v = x.v, slug = v.slug, u = new URL(c.req.url);
-  const target = u.pathname.slice(('/' + slug + '/x').length) || '/';
+  let target = u.pathname.slice(('/' + slug + '/x').length) || '/';
   if (/^\/(seller|admin|api)(\/|$)/.test(target)) return c.notFound();
   let search = u.search;
   if (c.req.method === 'GET' && (target === '/login' || target === '/signup') && !u.searchParams.get('next')) search = (search ? search + '&' : '?') + 'next=' + encodeURIComponent('/' + slug);
+  // Messages tab of a vendor app opens straight into the chat with this vendor (the owner still sees their inbox)
+  if (c.req.method === 'GET' && target === '/messages' && x.user?.vendor?.id !== v.id) { target = '/messages/start'; search = '?vendor=' + v.id; }
   if (c.req.method === 'GET' && ['/orders', '/messages', '/wishlist'].includes(target)) search = (search ? search + '&' : '?') + 'shop=' + slug;
   const headers = new Headers(c.req.raw.headers);
   const init: RequestInit = { method: c.req.method, headers, redirect: 'manual' };
@@ -219,6 +221,7 @@ app.all('/:slug/x/*', async (c) => {
   const store = { slug, name: v.company_name, logo: v.logo_key ? imgUrl(v.logo_key) : null };
   const o = { title: '', body: '', user: x.user, csrf: x.csrf, store };
   let h = skinLinks(await res.text(), slug).replace(/B Luxury/g, () => esc(v.company_name));
+  if (/^\/messages\/\d+/.test(target) && x.user?.vendor?.id !== v.id) h = h.replace(/<a[^>]*href="[^"]*\/x\/messages"[^>]*>(?:(?!<\/a>)[\s\S])*?All messages[\s\S]*?<\/a>/, '');
   h = h.replace(/<!--bl:hdr-->[\s\S]*?<!--\/bl:hdr-->/, () => storeBar(o)).replace(/<!--bl:ftr-->[\s\S]*?<!--\/bl:ftr-->/, () => storeFooter(o));
   const icon = `/${slug}/icons/192.png`;
   h = h.replace(/<link rel="manifest"[^>]*>/, `<link rel="manifest" href="/${slug}/manifest.webmanifest">`)
