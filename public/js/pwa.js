@@ -104,7 +104,7 @@
     if (isIOS) steps = STORE && standalone
       ? ['Tap <b>Copy store link</b> below.', 'Open <b>Safari</b> and paste the link in the address bar, then go.', 'Tap the <b>Share</b> button ' + SHARE + ' at the bottom of Safari.', 'Scroll down and tap <b>Add to Home Screen</b>, then tap <b>Add</b> (top right).', short + ' appears on your home screen with its own logo.']
       : ['Make sure you are in <b>Safari</b> (not inside another app).', 'Tap the <b>Share</b> button ' + SHARE + ' at the bottom of the screen.', 'Scroll down and tap <b>Add to Home Screen</b>.', 'Tap <b>Add</b> (top right). ' + short + ' appears on your home screen.'];
-    else if (STORE && standalone) steps = ['Tap <b>Copy store link</b> below.', 'Open it in <b>Chrome</b>.', 'Tap the browser menu &#8942; &rarr; <b>Install app</b>. ' + short + ' gets its own icon.'];
+    else if (STORE && standalone) steps = ['Tap <b>Copy store link</b> below.', 'Open the <b>Chrome</b> app (not this app) and <b>paste the link in the address bar</b>, then go. Do not tap the link: Android would bring it back into B Luxury.', 'Tap the Chrome menu &#8942; &rarr; <b>Install app</b> (or the <b>Install</b> bar). ' + short + ' gets its own icon.'];
     sheet = d.createElement('div');
     sheet.className = 'pwa-sheet-wrap';
     sheet.innerHTML = '<div class="pwa-sheet-bg" data-close></div><div class="pwa-sheet" role="dialog" aria-modal="true" aria-labelledby="pwa-sheet-t">' +
@@ -121,12 +121,6 @@
   function install(app) {
     app = app || APP;
     if (app !== APP) { location.href = APPS[app].target; return; }
-    if (STORE && standalone && !installed && !deferred && /android/i.test(ua)) {
-      // inside the installed B Luxury app: jump to Chrome on this store, which shows its own Install button straight away
-      var u = location.origin + '/' + STORE.slug + '/?install=1';
-      location.href = 'intent://' + u.replace(/^https?:\/\//, '') + '#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=' + encodeURIComponent(u) + ';end';
-      return;
-    }
     if (deferred) {
       var p = deferred; deferred = null;
       p.prompt();
