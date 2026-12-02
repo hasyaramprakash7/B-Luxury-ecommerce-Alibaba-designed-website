@@ -169,11 +169,13 @@
     var log = $('[data-log]', chat), status = $('[data-status]', chat), typing = $('[data-typing]', chat);
     var input = $('[data-input]', chat), form = $('[data-form]', chat);
     var ws = null, attempt = 0, closedByUs = false, typingTimer = null, lastTypingSent = 0;
-    var seen = {};
+    var seen = {}, pending = {}, outbox = [];
     $$('.b-msg', log).forEach(function (li) { seen[li.getAttribute('data-id')] = 1; });
     var scroll = function () { log.scrollTop = log.scrollHeight; };
     var fmt = function (ts) { var d = new Date(String(ts).replace(' ', 'T') + 'Z'); return isNaN(d) ? '' : d.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }); };
     function addMsg(m) {
+      // our own message coming back from the server: turn the instant bubble into the saved one
+      if (m.cid && pending[m.cid]) { var p = pending[m.cid]; delete pending[m.cid]; p.classList.remove('sending'); if (m.id != null) { p.setAttribute('data-id', m.id); seen[m.id] = 1; } var pm = p.querySelector('.b-msg-meta'); if (pm) pm.textContent = m.name + ' - ' + fmt(m.created_at); return; }
       if (m.id != null && seen[m.id]) return; if (m.id != null) seen[m.id] = 1;
       var li = document.createElement('li'); li.className = 'b-msg' + (m.sender_id === me ? ' mine' : ''); if (m.id != null) li.setAttribute('data-id', m.id);
       var meta = document.createElement('div'); meta.className = 'b-msg-meta'; meta.textContent = m.name + ' - ' + fmt(m.created_at);
@@ -187,33 +189,46 @@
       ws.onopen = function () { attempt = 0; setStatus('Connected', true); };
       ws.onmessage = function (ev) {
         var m; try { m = JSON.parse(ev.data); } catch (_) { return; }
-        if (m.type === 'history') { seen = {}; log.textContent = ''; m.messages.forEach(addMsg); scroll(); }
+        if (m.type === 'history') { seen = {}; var keep = Object.keys(pending).map(function (k) { return pending[k]; }); log.textContent = ''; m.messages.forEach(addMsg); keep.forEach(function (li) { log.appendChild(li); }); scroll(); flush(); }
         else if (m.type === 'msg') { addMsg(m); typing.hidden = true; }
         else if (m.type === 'typing') { typing.hidden = false; typing.textContent = m.name + ' is typing...'; clearTimeout(typingTimer); typingTimer = setTimeout(function () { typing.hidden = true; }, 2500); }
         else if (m.type === 'presence') { var others = (m.online || []).filter(function (u) { return u !== me; }); setStatus(others.length ? 'Connected - the other party is online' : 'Connected', true); }
-        else if (m.type === 'error') { setStatus(m.error, false); }
+        else if (m.type === 'error') { setStatus(m.error, false); if (m.cid && pending[m.cid]) { pending[m.cid].classList.add('failed'); delete pending[m.cid]; } }
+        else if (m.type === 'pong') { /* alive */ }
       };
       ws.onclose = function () {
         if (closedByUs) return;
-        var delay = Math.min(30000, 1000 * Math.pow(2, attempt++)) + Math.random() * 500;
+        var delay = attempt === 0 ? 250 : Math.min(15000, 700 * Math.pow(2, attempt)) + Math.random() * 300; attempt++;
         setStatus('Disconnected. Reconnecting...', false);
         setTimeout(connect, delay);
       };
       ws.onerror = function () { try { ws.close(); } catch (_) { /* noop */ } };
     }
     window.addEventListener('beforeunload', function () { closedByUs = true; });
-    window.addEventListener('online', function () { if (!ws || ws.readyState > 1) { attempt = 0; connect(); } });
+    var revive = function () { if (!ws || ws.readyState > 1) { attempt = 0; connect(); } };
+    window.addEventListener('online', revive);
+    document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') revive(); });
+    // messages typed while reconnecting are kept and sent as soon as the line is back
+    function flush() { while (outbox.length && ws && ws.readyState === 1) ws.send(outbox.shift()); }
     form.addEventListener('submit', function (e) {
       var body = input.value.trim(); if (!body) { e.preventDefault(); return; }
-      if (ws && ws.readyState === 1) { e.preventDefault(); ws.send(JSON.stringify({ type: 'msg', body: body })); input.value = ''; input.focus(); }
-      /* otherwise fall back to the normal POST */
+      e.preventDefault();
+      // show it instantly, the server confirms a moment later
+      var cid = 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+      var li = document.createElement('li'); li.className = 'b-msg mine sending';
+      var meta = document.createElement('div'); meta.className = 'b-msg-meta'; meta.textContent = 'Sending...';
+      var bd = document.createElement('div'); bd.className = 'b-msg-body'; bd.textContent = body;
+      li.appendChild(meta); li.appendChild(bd); log.appendChild(li); scroll(); pending[cid] = li;
+      var frame = JSON.stringify({ type: 'msg', body: body, cid: cid });
+      if (ws && ws.readyState === 1) ws.send(frame); else { outbox.push(frame); revive(); }
+      input.value = ''; input.focus();
     });
     input.addEventListener('keydown', function (e) {
       if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); form.requestSubmit(); return; }
       var now = Date.now();
       if (ws && ws.readyState === 1 && now - lastTypingSent > 1500) { lastTypingSent = now; ws.send(JSON.stringify({ type: 'typing' })); }
     });
-    setInterval(function () { if (ws && ws.readyState === 1) ws.send('{"type":"ping"}'); }, 25000);
+    setInterval(function () { if (ws && ws.readyState === 1) ws.send('{"type":"ping"}'); }, 20000);
     scroll(); setStatus('Connecting...', false); connect();
   }
 })();

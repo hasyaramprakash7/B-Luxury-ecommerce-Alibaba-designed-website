@@ -27,6 +27,17 @@ self.addEventListener('activate', (e) => {
   );
 });
 
+// tapping a system notification opens (or focuses) the page it points to
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const url = new URL((e.notification.data && e.notification.data.url) || '/', self.location.origin).href;
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+    for (const c of list) { if (c.url === url && 'focus' in c) return c.focus(); }
+    for (const c of list) { if ('navigate' in c && new URL(c.url).origin === self.location.origin) return c.focus().then(() => c.navigate(url)); }
+    return self.clients.openWindow(url);
+  }));
+});
+
 self.addEventListener('message', (e) => {
   if (e.data === 'SKIP_WAITING' || (e.data && e.data.type === 'SKIP_WAITING')) self.skipWaiting();
 });

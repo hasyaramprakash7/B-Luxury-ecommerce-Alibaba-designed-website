@@ -841,3 +841,11 @@ body[data-app=store] .st-navrow{display:flex}
 .top-banner img{display:block;width:100%;height:auto;max-height:240px;object-fit:cover}
 .top-banner + .hero{margin-top:14px}
 @media (max-width:760px){.top-banner{margin-top:10px;border-radius:12px}.top-banner + .hero{margin-top:10px}}
+
+/* pull to refresh (home pages) */
+html.ptr-on,html.ptr-on body{overscroll-behavior-y:contain}
+.ptr{position:fixed;left:50%;top:0;z-index:70;width:40px;height:40px;margin-top:8px;border-radius:50%;background:#fff;box-shadow:0 4px 14px rgba(0,0,0,.18);display:flex;align-items:center;justify-content:center;opacity:0;transform:translate(-50%,-44px);pointer-events:none}
+.ptr-spin{width:20px;height:20px;border-radius:50%;border:2.5px solid color-mix(in srgb,var(--brand,#0a5c4c) 25%,transparent);border-top-color:var(--brand,#0a5c4c)}
+.ptr.ready .ptr-spin{border-top-color:var(--gold,#b78d44)}
+.ptr.spinning .ptr-spin{animation:ptr-rot .7s linear infinite}
+@keyframes ptr-rot{to{transform:rotate(360deg)}}

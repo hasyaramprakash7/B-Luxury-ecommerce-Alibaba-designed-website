@@ -16,6 +16,7 @@ import { setRoot } from './lib/root';
 
 export { CartDO } from './do/cart';
 export { ChatRoomDO } from './do/chat';
+export { NotifyHubDO } from './do/notify';
 export { InventoryDO } from './do/inventory';
 
 const app = new Hono<AppEnv>();

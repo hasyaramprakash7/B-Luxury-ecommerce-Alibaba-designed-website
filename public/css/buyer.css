@@ -233,3 +233,7 @@ dd.b-total { color: var(--brand); }
 }
 @media (prefers-reduced-motion: reduce) { .b-page * { transition: none !important; animation-duration: .01ms !important; } }
 .b-page [hidden], .st [hidden], .sc-main [hidden] { display: none !important; }
+
+/* instant chat bubbles */
+.b-msg.sending{opacity:.65}
+.b-msg.failed .b-msg-meta::after{content:' - not sent, tap send again';color:#c0392b}

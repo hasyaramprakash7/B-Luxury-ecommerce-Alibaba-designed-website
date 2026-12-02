@@ -20,6 +20,7 @@ export function productsListBody(o: { rows: ProdRow[]; q: string; status: string
       <button class="sc-btn" name="action" value="archive" data-confirm="Archive the selected products? They will disappear from your store.">Archive</button>
       <button class="sc-btn" name="action" value="activate">Publish</button>
       <button class="sc-btn" name="action" value="draft">Set as draft</button>
+      <button class="sc-btn sc-btn-danger" name="action" value="delete" data-confirm="Delete the selected products and their photos permanently? Products that already have orders are archived instead.">Delete</button>
     </div>
     ${o.rows.length ? html`
     <div class="sc-tablewrap"><table class="sc-table sc-stack sc-products">
@@ -135,7 +136,7 @@ export function productFormBody(o: { v: FormVals; cats: Cat[]; csrf: string; act
     <div class="sc-savebar">
       <button class="sc-btn sc-btn-primary sc-btn-lg" type="submit">${o.isNew ? 'Publish product' : 'Save changes'}</button>
       <a class="sc-btn sc-btn-lg" href="/seller/products">Cancel</a>
-      ${!o.isNew && v.id ? html`<button class="sc-btn sc-btn-danger" type="submit" data-nolock formaction="/seller/products/${v.id}/archive" formnovalidate data-confirm="Archive this product? It will no longer appear in your store.">Archive</button>` : ''}
+      ${!o.isNew && v.id ? html`<button class="sc-btn sc-btn-danger" type="submit" data-nolock formaction="/seller/products/${v.id}/archive" formnovalidate data-confirm="Archive this product? It will no longer appear in your store.">Archive</button><button class="sc-btn sc-btn-danger" type="submit" data-nolock formaction="/seller/products/${v.id}/delete" formnovalidate data-confirm="Delete this product and its photos permanently? This cannot be undone. If it already has orders it is archived instead.">Delete</button>` : ''}
     </div>
   </form>`;
 }

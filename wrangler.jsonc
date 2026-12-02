@@ -15,10 +15,14 @@
     "bindings": [
       { "name": "CART", "class_name": "CartDO" },
       { "name": "CHAT", "class_name": "ChatRoomDO" },
-      { "name": "INVENTORY", "class_name": "InventoryDO" }
+      { "name": "INVENTORY", "class_name": "InventoryDO" },
+      { "name": "NOTIFY", "class_name": "NotifyHubDO" }
     ]
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["CartDO", "ChatRoomDO", "InventoryDO"] }],
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["CartDO", "ChatRoomDO", "InventoryDO"] },
+    { "tag": "v2", "new_sqlite_classes": ["NotifyHubDO"] }
+  ],
   "queues": {
     "producers": [{ "binding": "EVENTS", "queue": "bluxury-events" }],
     "consumers": [{ "queue": "bluxury-events", "max_batch_size": 10, "max_batch_timeout": 5 }]

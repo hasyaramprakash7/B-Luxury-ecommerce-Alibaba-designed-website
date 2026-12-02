@@ -1,4 +1,6 @@
+import { pushLive } from '../do/notify';
 import { appsOrigin } from '../lib/appsurl';
+import { purgeUnused } from '../lib/mediaclean';
 import { Hono } from 'hono';
 import type { Context } from 'hono';
 import type { AppEnv } from '../types';
@@ -174,11 +176,47 @@ app.post('/seller/products/bulk', async (c) => {
   const v = vendorOf(c), f = await c.req.formData();
   const ids = [...new Set(strs(f, 'ids').map((s) => intOr(s, 0)).filter((n) => n > 0))].slice(0, 200);
   const map: Record<string, string> = { archive: 'archived', activate: 'active', draft: 'draft' };
+  if (str(f, 'action', 20) === 'delete' && ids.length) return back(c, '/seller/products', 'ok', deletedMsg(await deleteProducts(c, v.id, ids)));
   const st = map[str(f, 'action', 20)];
   if (!st || !ids.length) return back(c, '/seller/products', 'err', 'Select at least one product.');
   await c.env.DB.prepare(`UPDATE products SET status=? WHERE vendor_id=? AND id IN (${ids.map(() => '?').join(',')})`).bind(st, v.id, ...ids).run();
   for (const id of ids.slice(0, 50)) await emit(c, { type: 'product.upsert', productId: id });
   return back(c, '/seller/products', 'ok', `${ids.length} product(s) updated.`);
+});
+
+/** Background work that must not slow the response (R2 clean-up). */
+function later(c: C, p: Promise<unknown>) { try { c.executionCtx.waitUntil(p.catch(() => {})); } catch { p.catch(() => {}); } }
+
+/** Permanently delete products and their photos (in D1 and R2). Products that have orders are archived instead, because order records need them. */
+async function deleteProducts(c: C, vid: number, ids: number[]): Promise<{ deleted: number; archived: number }> {
+  const db = c.env.DB;
+  let deleted = 0, archived = 0;
+  for (const id of ids) {
+    if (!(await db.prepare('SELECT 1 x FROM products WHERE id=? AND vendor_id=?').bind(id, vid).first())) continue;
+    if (await db.prepare('SELECT 1 x FROM order_items WHERE product_id=? LIMIT 1').bind(id).first()) {
+      await db.prepare("UPDATE products SET status='archived' WHERE id=? AND vendor_id=?").bind(id, vid).run();
+      archived++;
+      continue;
+    }
+    const keys = (await db.prepare('SELECT r2_key FROM product_images WHERE product_id=?').bind(id).all<{ r2_key: string }>()).results.map((r) => r.r2_key);
+    await db.batch([
+      db.prepare('UPDATE conversations SET product_id=NULL WHERE product_id=?').bind(id),
+      db.prepare('DELETE FROM products WHERE id=? AND vendor_id=?').bind(id, vid),
+    ]);
+    later(c, purgeUnused(c.env, keys));
+    deleted++;
+  }
+  for (const id of ids.slice(0, 50)) await emit(c, { type: 'product.upsert', productId: id });
+  return { deleted, archived };
+}
+const deletedMsg = (r: { deleted: number; archived: number }) =>
+  [r.deleted ? `${r.deleted} product(s) and their photos deleted.` : '', r.archived ? `${r.archived} product(s) have orders, so they were archived instead.` : ''].filter(Boolean).join(' ') || 'Nothing to delete.';
+
+app.post('/seller/products/:id/delete', async (c) => {
+  const v = vendorOf(c), id = intOr(c.req.param('id'), 0);
+  const r = await deleteProducts(c, v.id, [id]);
+  if (!r.deleted && !r.archived) return nf(c);
+  return back(c, '/seller/products', 'ok', deletedMsg(r));
 });
 
 app.post('/seller/products/:id/archive', async (c) => {
@@ -315,6 +353,7 @@ app.post('/seller/products/:id/edit', async (c) => {
   if (!p.db) return c.html(sellerPage({ title: 'Edit product', active: 'products', vendor: vendorOf(c), user: c.get('user'), csrf: c.get('csrf'),
     body: productFormBody({ v: p.vals, cats: await getCats(c), csrf: c.get('csrf'), action: `/seller/products/${id}/edit`, isNew: false, error: p.error, slug: vendorOf(c).slug }) }), 422);
   const d = p.db;
+  const before = (await db.prepare('SELECT r2_key FROM product_images WHERE product_id=?').bind(id).all<{ r2_key: string }>()).results.map((r) => r.r2_key);
   await db.batch([
     db.prepare(`UPDATE products SET category_id=?,title=?,slug=?,description=?,specs=?,moq=?,unit=?,base_price=?,old_price=?,sample_price=?,stock=?,lead_time_days=?,customizable=?,instant_order=?,status=? WHERE id=? AND vendor_id=?`)
       .bind(d.category_id, d.title, slugify(d.title), d.description, d.specs, d.moq, d.unit, d.base_price, d.old_price, d.sample_price, d.stock, d.lead, d.customizable, d.instant, d.status, id, vid),
@@ -324,6 +363,7 @@ app.post('/seller/products/:id/edit', async (c) => {
     ...childStatements(c, id, d),
   ]);
   await emit(c, { type: 'product.upsert', productId: id });
+  later(c, purgeUnused(c.env, before.filter((k) => !d.images.includes(k))));
   return back(c, `/seller/products/${id}/edit`, 'ok', 'Changes saved.');
 });
 
@@ -364,6 +404,7 @@ app.post('/seller/orders/:id/status', async (c) => {
     db.prepare('INSERT INTO notifications (user_id,kind,body,link) VALUES (?,?,?,?)').bind(o.buyer_id, 'order', `Order #${id} is now ${to}.`, `/orders/${id}`),
   ];
   await db.batch(stmts);
+  later(c, pushLive(c.env, o.buyer_id, { kind: 'order', body: `Order #${id} is now ${to}.`, link: `/orders/${id}` }));
   await emit(c, { type: 'order.status', orderId: id, status: to });
   return back(c, '/seller/orders', 'ok', `Order #${id} marked as ${to}.`);
 });
@@ -392,6 +433,7 @@ app.post('/seller/rfq/:id/quote', async (c) => {
       WHERE rfq_quotes.status='sent'`).bind(id, v.id, price, moq, lead, msg),
     db.prepare('INSERT INTO notifications (user_id,kind,body,link) VALUES (?,?,?,?)').bind(r.buyer_id, 'rfq', `${v.company_name} sent a quote for “${r.title}”.`, `/rfq/${id}`),
   ]);
+  later(c, pushLive(c.env, r.buyer_id, { kind: 'rfq', body: `${v.company_name} sent a quote for “${r.title}”.`, link: `/rfq/${id}` }));
   return back(c, '/seller/rfq', 'ok', 'Quote sent to the buyer.');
 });
 
@@ -416,8 +458,13 @@ function readStoreForm(f: FormData) {
 const saveProfile = (c: C, vid: number, s: ReturnType<typeof readStoreForm>) => c.env.DB.prepare(
   `UPDATE vendors SET company_name=?,tagline=?,description=?,country=?,city=?,year_established=?,employees=?,main_categories=?,business_type=?,revenue_range=?,certifications=?,theme_color=? WHERE id=?`)
   .bind(s.company_name, s.tagline || null, s.description || null, s.country || null, s.city || null, s.year, s.employees || null, s.main_categories || null, s.business_type, s.revenue || null, s.certs, s.theme, vid).run();
-const saveImages = (c: C, vid: number, f: FormData) => c.env.DB.prepare('UPDATE vendors SET logo_key=?, banner_key=? WHERE id=?')
-  .bind(safeKey(f.get('logo_key')), safeKey(f.get('banner_key')), vid).run();
+const saveImages = async (c: C, vid: number, f: FormData) => {
+  const old = await c.env.DB.prepare('SELECT logo_key, banner_key FROM vendors WHERE id=?').bind(vid).first<{ logo_key: string | null; banner_key: string | null }>();
+  const logo = safeKey(f.get('logo_key')), banner = safeKey(f.get('banner_key'));
+  await c.env.DB.prepare('UPDATE vendors SET logo_key=?, banner_key=? WHERE id=?').bind(logo, banner, vid).run();
+  // replaced or removed logo/banner files are deleted from R2 too
+  later(c, purgeUnused(c.env, [old?.logo_key !== logo ? old?.logo_key : null, old?.banner_key !== banner ? old?.banner_key : null]));
+};
 
 app.get('/seller/store', (c) => page(c, 'store', 'My store', storeBody({ f: storeFormFrom(vendorOf(c)), vendor: vendorOf(c), csrf: c.get('csrf'), origin: origin(c) })));
 app.post('/seller/store', async (c) => {
@@ -466,6 +513,7 @@ app.post('/seller/resubmit', async (c) => {
     for (const a of admins) {
       await db.prepare('INSERT INTO notifications (user_id, kind, body, link) VALUES (?,?,?,?)')
         .bind(a.id, 'approval', `${v.company_name} edited its application and resubmitted it for review.`, '/admin/main').run();
+      later(c, pushLive(c.env, a.id, { kind: 'approval', body: `${v.company_name} edited its application and resubmitted it for review.`, link: '/admin/main' }));
     }
   } catch { /* notifications are best-effort */ }
   return back(c, '/seller', 'ok', 'Thanks! Your business was resubmitted and is under review.');

@@ -1,15 +1,24 @@
+import type { Env } from '../types';
+import { pushLive } from '../do/notify';
 // B3: approval workflow helpers shared by auth, admin console and seller (resubmit).
 type DB = D1Database;
 
 /** Insert a notification row for one user (best effort). */
-export async function notify(db: DB, userId: number, kind: string, body: string, link?: string | null): Promise<void> {
+export async function notify(db: DB, userId: number, kind: string, body: string, link?: string | null, env?: Env): Promise<void> {
+  if (env) await pushLive(env, userId, { kind, body, link });
   try {
     await db.prepare('INSERT INTO notifications (user_id, kind, body, link) VALUES (?,?,?,?)').bind(userId, kind, body, link ?? null).run();
   } catch { /* never block the main action */ }
 }
 
 /** Notify every main admin (is_super=1, active). */
-export async function notifySupers(db: DB, kind: string, body: string, link?: string | null): Promise<void> {
+export async function notifySupers(db: DB, kind: string, body: string, link?: string | null, env?: Env): Promise<void> {
+  if (env) {
+    try {
+      const ids = (await db.prepare("SELECT id FROM users WHERE is_super = 1 AND status = 'active'").all<{ id: number }>()).results;
+      await Promise.all(ids.map((u) => pushLive(env, u.id, { kind, body, link })));
+    } catch { /* best effort */ }
+  }
   try {
     await db.prepare(
       `INSERT INTO notifications (user_id, kind, body, link)

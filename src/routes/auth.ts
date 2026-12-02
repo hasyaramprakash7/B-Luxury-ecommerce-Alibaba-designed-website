@@ -290,7 +290,7 @@ app.post('/signup', async (c) => {
       await c.env.DB.prepare('DELETE FROM users WHERE id = ?').bind(userId).run();
       return renderSignup(c, form, ['Could not create your store. Please try again.'], 500);
     }
-    await notifySupers(c.env.DB, 'business.pending', `New business awaiting approval: ${form.company}`, `/admin/main/businesses/${vendorId}`);
+    await notifySupers(c.env.DB, 'business.pending', `New business awaiting approval: ${form.company}`, `/admin/main/businesses/${vendorId}`, c.env);
   }
 
   await c.env.KV.put(rl, String(made + 1), { expirationTtl: 3600 });
@@ -359,7 +359,7 @@ app.post('/admin/register', async (c) => {
     return renderAdminRegister(c, form, ['Email or username is already registered.'], 400);
   }
   await c.env.KV.put(rl, String(made + 1), { expirationTtl: 3600 });
-  await notifySupers(c.env.DB, 'admin.pending', `New admin awaiting approval: ${form.username} (${form.email})`, '/admin/main/admins?status=pending');
+  await notifySupers(c.env.DB, 'admin.pending', `New admin awaiting approval: ${form.username} (${form.email})`, '/admin/main/admins?status=pending', c.env);
   void id;
   const body = authShell(html`
     <a class="auth-brand" href="/"><img src="/img/logo-bluxury.png" alt="" width="44" height="44"><span><b>B</b> Luxury</span></a>

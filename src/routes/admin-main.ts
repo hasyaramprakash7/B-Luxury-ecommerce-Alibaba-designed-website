@@ -1,3 +1,4 @@
+import { purgeUnused } from '../lib/mediaclean';
 // B3: main (super) admin console mounted under /admin/main (requireSuper). Mounted by routes/admin.ts.
 import { Hono } from 'hono';
 import type { Context } from 'hono';
@@ -78,7 +79,10 @@ app.post('/admin/main/homepage', async (c) => {
   const f = await post(c); if (!f) return bad(c);
   const key = /^admin\/\d+\/[0-9a-f-]{36}\.(jpg|png|webp|gif)$/.test(f.hero_key ?? '') ? f.hero_key : '';
   const cfg: HeroCfg = { key: key || undefined, headline: (f.headline ?? '').trim().slice(0, 120) || undefined, sub: (f.sub ?? '').trim().slice(0, 300) || undefined };
+  let oldKey: string | undefined;
+  try { oldKey = (JSON.parse((await c.env.KV.get('site:hero')) ?? '{}') as HeroCfg).key; } catch { /* none */ }
   await c.env.KV.put('site:hero', JSON.stringify(cfg));
+  if (oldKey && oldKey !== cfg.key) { const p = purgeUnused(c.env, [oldKey]); try { c.executionCtx.waitUntil(p); } catch { await p; } }
   await audit(c, 'homepage.banner', 'site', 'hero', key || 'default');
   return ok(c, '/admin/main/homepage', 'Front-page banner saved.');
 });
@@ -155,7 +159,7 @@ app.post('/admin/main/businesses/:id/:action', async (c) => {
     case 'approve': {
       await db.prepare("UPDATE vendors SET approval_status='approved', approval_note=NULL, approved_at=datetime('now'), approved_by=? WHERE id=?").bind(me.id, id).run();
       await audit(c, 'business.approve', 'vendor', id, v.company_name);
-      await notify(db, v.owner_id, 'business.approved', `Your business ${v.company_name} was approved. Your store is now live.`, `/${v.slug}`);
+      await notify(db, v.owner_id, 'business.approved', `Your business ${v.company_name} was approved. Your store is now live.`, `/${v.slug}`, c.env);
       return ok(c, v.approval_status === 'pending' ? listBack : bizBack(id), `${v.company_name} approved`);
     }
     case 'reject': {
@@ -163,19 +167,19 @@ app.post('/admin/main/businesses/:id/:action', async (c) => {
       if (!note) return err(c, bizBack(id), 'A reason is required to reject a business');
       await db.prepare("UPDATE vendors SET approval_status='rejected', approval_note=?, approved_at=NULL, approved_by=? WHERE id=?").bind(note, me.id, id).run();
       await audit(c, 'business.reject', 'vendor', id, `${v.company_name}: ${note}`);
-      await notify(db, v.owner_id, 'business.rejected', `Your business ${v.company_name} was not approved: ${note}`, '/seller');
+      await notify(db, v.owner_id, 'business.rejected', `Your business ${v.company_name} was not approved: ${note}`, '/seller', c.env);
       return ok(c, bizBack(id), `${v.company_name} rejected`);
     }
     case 'suspend': {
       await db.prepare("UPDATE vendors SET status='suspended' WHERE id=?").bind(id).run();
       await audit(c, 'business.suspend', 'vendor', id, v.company_name);
-      await notify(db, v.owner_id, 'business.suspended', `Your business ${v.company_name} has been suspended. Contact support for details.`, '/seller');
+      await notify(db, v.owner_id, 'business.suspended', `Your business ${v.company_name} has been suspended. Contact support for details.`, '/seller', c.env);
       return ok(c, bizBack(id), `${v.company_name} suspended`);
     }
     case 'reinstate': {
       await db.prepare("UPDATE vendors SET status='active' WHERE id=?").bind(id).run();
       await audit(c, 'business.reinstate', 'vendor', id, v.company_name);
-      await notify(db, v.owner_id, 'business.reinstated', `Your business ${v.company_name} has been reinstated.`, '/seller');
+      await notify(db, v.owner_id, 'business.reinstated', `Your business ${v.company_name} has been reinstated.`, '/seller', c.env);
       return ok(c, bizBack(id), `${v.company_name} reinstated`);
     }
     case 'remove': {
@@ -260,7 +264,7 @@ app.post('/admin/main/admins/:id/:action', async (c) => {
     await db.prepare(`UPDATE users SET status=?, approved_by=?, approved_at=CASE WHEN ?='active' THEN datetime('now') ELSE approved_at END WHERE id=?`).bind(status, me.id, status, t.id).run();
     if (status !== 'active') await revokeUserSessions(c.env.KV, t.id).catch(() => {});
     await audit(c, action, 'user', t.id, t.username);
-    await notify(db, t.id, kind, msg, '/admin');
+    await notify(db, t.id, kind, msg, '/admin', c.env);
     return ok(c, back, flash);
   };
   switch (c.req.param('action')) {
@@ -274,7 +278,7 @@ app.post('/admin/main/admins/:id/:action', async (c) => {
       await db.prepare('UPDATE users SET password_hash=?, salt=? WHERE id=?').bind(hash, salt, t.id).run();
       await revokeUserSessions(c.env.KV, t.id).catch(() => {});
       await audit(c, 'admin.reset_password', 'user', t.id, t.username);
-      await notify(db, t.id, 'admin.password_reset', 'Your password was reset by the main admin. Sign in with the temporary password you were given.', '/login');
+      await notify(db, t.id, 'admin.password_reset', 'Your password was reset by the main admin. Sign in with the temporary password you were given.', '/login', c.env);
       noStore(c);
       return page(c, 'Password reset', '/admin/main/admins', secretView({ heading: 'Temporary password generated', username: t.username, email: t.email, password }));
     }
@@ -318,7 +322,7 @@ app.post('/admin/main/users/:id/:action', async (c) => {
       await db.prepare('UPDATE users SET status=? WHERE id=?').bind(susp ? 'suspended' : 'active', t.id).run();
       if (susp) await revokeUserSessions(c.env.KV, t.id).catch(() => {});
       await audit(c, susp ? 'user.suspend' : 'user.reinstate', 'user', t.id, t.username);
-      await notify(db, t.id, susp ? 'user.suspended' : 'user.reinstated', susp ? 'Your account has been suspended.' : 'Your account has been reinstated.', '/account');
+      await notify(db, t.id, susp ? 'user.suspended' : 'user.reinstated', susp ? 'Your account has been suspended.' : 'Your account has been reinstated.', '/account', c.env);
       return ok(c, back, `${t.username} ${susp ? 'suspended' : 'reinstated'}`);
     }
     case 'remove': {

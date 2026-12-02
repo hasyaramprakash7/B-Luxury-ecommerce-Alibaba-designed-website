@@ -1,3 +1,4 @@
+import { pushLive } from '../do/notify';
 // A4 owns. Buyer flows: cart, checkout (simulated escrow), orders, wishlist, messages (+ WebSocket), RFQ, account, reviews.
 import { Hono } from 'hono';
 import type { Context, MiddlewareHandler } from 'hono';
@@ -59,6 +60,8 @@ function cents(v: unknown): number | null {
 
 async function emit(c: C, ev: AppEvent) { try { await c.env.EVENTS.send(ev); } catch { /* queue optional */ } }
 async function notify(c: C, userId: number, kind: string, body: string, link: string) {
+  const live = pushLive(c.env, userId, { kind, body, link });
+  try { c.executionCtx.waitUntil(live); } catch { await live; }
   try { await c.env.DB.prepare('INSERT INTO notifications (user_id, kind, body, link) VALUES (?, ?, ?, ?)').bind(userId, kind, body, link).run(); } catch { /* non-fatal */ }
 }
 
@@ -529,6 +532,18 @@ app.post('/messages/:id{[0-9]+}/send', requireUser, csrfCheck, async (c) => {
   if (!body) return wantsJson(c) ? c.json({ ok: false, error: 'empty' }, 400) : c.redirect(`/messages/${conv.id}`, 303);
   await postMessage(c, conv.id, body);
   return wantsJson(c) ? c.json({ ok: true }) : c.redirect(`/messages/${conv.id}`, 303);
+});
+
+/* Live notifications socket: every signed-in page keeps one open (public/js/live.js). */
+app.get('/ws/notify', requireUser, async (c) => {
+  if (c.req.header('upgrade')?.toLowerCase() !== 'websocket') return c.text('Expected WebSocket upgrade', 426);
+  const origin = c.req.header('origin');
+  if (origin) { try { if (new URL(origin).host !== new URL(c.req.url).host) return c.text('Bad origin', 403); } catch { return c.text('Bad origin', 403); } }
+  if (!c.env.NOTIFY) return c.text('Live notifications unavailable', 503);
+  const u = c.var.user!;
+  const unread = await c.env.DB.prepare('SELECT COUNT(*) n FROM notifications WHERE user_id=? AND read=0').bind(u.id).first<{ n: number }>();
+  const h = new Headers(c.req.raw.headers); h.set('x-bl-unread', String(unread?.n ?? 0));
+  return c.env.NOTIFY.get(c.env.NOTIFY.idFromName('u' + u.id)).fetch(new Request(c.req.raw, { headers: h }));
 });
 
 app.get('/ws/chat/:id{[0-9]+}', requireUser, async (c) => {

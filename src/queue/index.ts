@@ -1,3 +1,4 @@
+import { sweepOrphans } from '../lib/mediaclean';
 // A5 owns. Queue consumer + cron handler. At-least-once delivery => every handler is idempotent
 // (claim key in event_dedupe, release it again if processing fails so the retry can run).
 import type { Env, AppEvent } from '../types';
@@ -30,15 +31,11 @@ async function onOrder(env: Env, orderId: number, status: string, created: boole
     .bind(orderId).first<{ id: number; buyer_id: number; total: number; status: string; vendor_user: number }>();
   if (!o) return; // order vanished; nothing to do
   const stmts: D1PreparedStatement[] = [];
+  // notifications for orders are created (and pushed live) where the change happens; here only side effects
   if (created) {
-    stmts.push(notify(env, o.buyer_id, 'order', `Order #${o.id} placed. We will keep you posted.`, `/orders/${o.id}`));
-    stmts.push(notify(env, o.vendor_user, 'order', `New order #${o.id} received.`, '/seller/orders'));
     stmts.push(env.DB.prepare('UPDATE products SET sold_count = sold_count + COALESCE((SELECT SUM(qty) FROM order_items WHERE order_id=? AND product_id=products.id),0) WHERE id IN (SELECT product_id FROM order_items WHERE order_id=?)').bind(orderId, orderId));
-  } else {
-    stmts.push(notify(env, o.buyer_id, 'order', `Order #${o.id} is now ${status}.`, `/orders/${o.id}`));
-    stmts.push(notify(env, o.vendor_user, 'order', `Order #${o.id} status: ${status}.`, '/seller/orders'));
   }
-  await env.DB.batch(stmts);
+  if (stmts.length) await env.DB.batch(stmts);
   track(env, created ? 'order.created' : 'order.status', String(orderId), o.total / 100, [status]);
 }
 
@@ -50,7 +47,7 @@ async function onMessage(env: Env, conversationId: number, senderId: number) {
   if (to === senderId) return;
   const last = await env.DB.prepare('SELECT body FROM messages WHERE conversation_id=? ORDER BY id DESC LIMIT 1').bind(conversationId).first<{ body: string }>();
   const preview = (last?.body ?? 'New message').slice(0, 80);
-  await notify(env, to, 'message', `New message: ${preview}`, `/messages/${conversationId}`).run();
+  void preview; // the message notification is created (and pushed live) when the message is sent
   track(env, 'message.new', String(conversationId));
 }
 
@@ -148,5 +145,6 @@ export async function handleScheduled(_ev: ScheduledController, env: Env): Promi
        WHERE c.parent_id IS NULL GROUP BY c.id ORDER BY n DESC, c.sort LIMIT 12`).all();
     await env.KV.put('cache:top_categories', JSON.stringify(results ?? []), { expirationTtl: 60 * 60 * 36 });
   });
+  await run('r2-orphans', () => sweepOrphans(env));
   track(env, 'cron.nightly', 'cron');
 }

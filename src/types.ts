@@ -6,6 +6,8 @@ export interface Env {
   KV: KVNamespace;
   CART: DurableObjectNamespace;
   CHAT: DurableObjectNamespace;
+  /** Live notifications, one hub per user (optional until the v2 migration is deployed). */
+  NOTIFY?: DurableObjectNamespace;
   INVENTORY: DurableObjectNamespace;
   EVENTS: Queue<AppEvent>;
   AI: Ai;

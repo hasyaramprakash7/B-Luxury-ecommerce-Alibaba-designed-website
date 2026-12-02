@@ -243,12 +243,12 @@ ${o.store
 <link rel="icon" href="/icons/favicon-32.png" type="image/png" sizes="32x32"><link rel="apple-touch-icon" href="/icons/apple-touch-180.png">`}
 <link rel="stylesheet" href="/css/app.css"><link rel="stylesheet" href="/css/pwa.css">
 ${brandCss}${str(o.head)}
-</head><body class="chrome-${chrome} app-${app}${o.bodyClass ? ' ' + esc(o.bodyClass) : ''}" data-chrome="${chrome}" data-app="${o.store ? 'store' : app}"${o.store ? ` data-store="${esc(o.store.slug)}" data-store-name="${esc(o.store.name)}"` : ''}>
+</head><body class="chrome-${chrome} app-${app}${o.bodyClass ? ' ' + esc(o.bodyClass) : ''}" data-chrome="${chrome}"${o.user ? ' data-signed-in' : ''} data-app="${o.store ? 'store' : app}"${o.store ? ` data-store="${esc(o.store.slug)}" data-store-name="${esc(o.store.name)}"` : ''}>
 <a class="sr-only" href="#main">Skip to content</a>
 ${inner}
 <div id="toasts" role="status" aria-live="polite"></div>
 <div class="cmp-tray" data-cmp-tray><div class="container"><div class="cmp-items" data-cmp-items></div><a class="btn btn-primary btn-sm" data-cmp-go href="/compare">Compare</a><button class="btn btn-sm" type="button" data-cmp-clear>Clear</button></div></div>
 ${scripts.map((s) => `<script src="${esc(s)}" defer></script>`).join('\n')}
-<script src="/js/pwa.js" defer></script>
+<script src="/js/pwa.js" defer></script>${o.user ? '<script src="/js/live.js" defer></script>' : ''}
 </body></html>`;
 }

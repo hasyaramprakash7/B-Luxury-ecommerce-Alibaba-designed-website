@@ -258,3 +258,47 @@
   document.querySelectorAll('a[href="' + own + '"]').forEach(function (a) { a.setAttribute('href', '/cart'); });
   document.querySelectorAll('input[name=redirect]').forEach(function (i) { if (i.value === own) i.value = '/cart'; });
 })();
+
+/* Pull to refresh on the home page (B Luxury home and every vendor's home):
+   pull down from the top, a small spinner appears, release to reload. */
+(function () {
+  var b = document.body, slug = b && b.getAttribute('data-store');
+  var p = location.pathname;
+  var home = p === '/' || (slug && (p === '/' + slug + '/' || p === '/' + slug));
+  if (!home || !('ontouchstart' in window)) return;
+  document.documentElement.classList.add('ptr-on');
+  var ind = document.createElement('div');
+  ind.className = 'ptr'; ind.setAttribute('aria-hidden', 'true');
+  ind.innerHTML = '<span class="ptr-spin"></span>';
+  b.appendChild(ind);
+  var y0 = null, pull = 0, MAX = 90, GO = 64, busy = false;
+  function top() { var h = document.querySelector('.store-top,.topbar'); return h ? Math.max(0, h.getBoundingClientRect().bottom) : 0; }
+  function show(d) {
+    ind.style.top = top() + 'px';
+    ind.style.transform = 'translate(-50%,' + (d - 44) + 'px)';
+    ind.style.opacity = Math.min(1, d / GO);
+    ind.firstChild.style.transform = 'rotate(' + d * 4 + 'deg)';
+    ind.classList.toggle('ready', d >= GO);
+  }
+  window.addEventListener('touchstart', function (e) {
+    if (busy || window.scrollY > 0 || e.touches.length !== 1) { y0 = null; return; }
+    y0 = e.touches[0].clientY; pull = 0;
+  }, { passive: true });
+  window.addEventListener('touchmove', function (e) {
+    if (y0 === null || busy) return;
+    var dy = e.touches[0].clientY - y0;
+    if (dy <= 0 || window.scrollY > 0) { if (pull) { pull = 0; show(0); } return; }
+    pull = Math.min(MAX, dy * 0.55);
+    show(pull);
+    if (e.cancelable) e.preventDefault();
+  }, { passive: false });
+  window.addEventListener('touchend', function () {
+    if (y0 === null || busy) return;
+    y0 = null;
+    if (pull >= GO) {
+      busy = true; ind.classList.add('spinning'); show(GO);
+      location.reload();
+    } else { ind.style.transition = 'transform .2s, opacity .2s'; show(0); setTimeout(function () { ind.style.transition = ''; }, 220); }
+    pull = 0;
+  });
+})();

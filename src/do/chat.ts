@@ -1,3 +1,4 @@
+import { pushLive } from './notify';
 // A4 owns. WebSocket (Hibernation API) chat room, one DO per conversation id.
 // The Worker route /ws/chat/:id authenticates + authorises, then forwards the upgrade with trusted x-bl-* headers.
 import type { Env } from '../types';
@@ -6,7 +7,10 @@ interface Attach { uid: number; name: string }
 
 export class ChatRoomDO implements DurableObject {
   private rate = new Map<number, number[]>();
-  constructor(private state: DurableObjectState, private env: Env) {}
+  constructor(private state: DurableObjectState, private env: Env) {
+    // keep-alive pings are answered without waking the room
+    this.state.setWebSocketAutoResponse(new WebSocketRequestResponsePair('{"type":"ping"}', '{"type":"pong"}'));
+  }
 
   async fetch(req: Request): Promise<Response> {
     const url = new URL(req.url);
@@ -60,21 +64,27 @@ export class ChatRoomDO implements DurableObject {
     if (m?.type === 'ping') { ws.send('{"type":"pong"}'); return; }
     if (m?.type !== 'msg') return;
     const body = String(m.body ?? '').trim().slice(0, 2000);
+    const cid = typeof m.cid === 'string' ? m.cid.slice(0, 40) : undefined;
     if (!body) return;
     // simple flood guard: 10 msgs / 10s per user (memory only; resets on hibernation which is fine)
     const now = Date.now();
     const hits = (this.rate.get(me.uid) ?? []).filter((t) => now - t < 10_000);
-    if (hits.length >= 10) { ws.send(JSON.stringify({ type: 'error', error: 'You are sending messages too quickly.' })); return; }
+    if (hits.length >= 10) { ws.send(JSON.stringify({ type: 'error', error: 'You are sending messages too quickly.', cid })); return; }
     hits.push(now); this.rate.set(me.uid, hits);
 
     const convId = (await this.state.storage.get<number>('conv')) as number;
     const row = await this.env.DB.prepare(
       `INSERT INTO messages (conversation_id, sender_id, body) VALUES (?, ?, ?) RETURNING id, created_at`)
       .bind(convId, me.uid, body).first<{ id: number; created_at: string }>();
-    if (!row) return;
-    await this.env.DB.prepare(`UPDATE conversations SET last_message_at = datetime('now') WHERE id = ?`).bind(convId).run();
-    this.broadcast({ type: 'msg', id: row.id, sender_id: me.uid, name: me.name, body, created_at: row.created_at, is_inquiry: 0 });
+    if (!row) { ws.send(JSON.stringify({ type: 'error', error: 'Message not sent. Please try again.', cid })); return; }
+    // deliver first, then do the slower bookkeeping in the background
+    this.broadcast({ type: 'msg', id: row.id, cid, sender_id: me.uid, name: me.name, body, created_at: row.created_at, is_inquiry: 0 });
+    this.state.waitUntil(this.afterSend(convId, me, body));
+  }
 
+  /** Conversation timestamp, alerts for the other person, queue event. Runs after delivery. */
+  private async afterSend(convId: number, me: Attach, body: string) {
+    await this.env.DB.prepare(`UPDATE conversations SET last_message_at = datetime('now') WHERE id = ?`).bind(convId).run().catch(() => {});
     // notify the other party if they are not connected
     try {
       const c = await this.env.DB.prepare(
@@ -85,6 +95,8 @@ export class ChatRoomDO implements DurableObject {
         const online = this.state.getWebSockets(`u${other}`).length > 0;
         if (!online) {
           const link = `/messages/${convId}`;
+          // instant alert on every open page of the other person (toast + system notification)
+          await pushLive(this.env, other, { kind: 'message', body: `${me.name}: ${body.slice(0, 90)}`, link });
           const dup = await this.env.DB.prepare('SELECT 1 FROM notifications WHERE user_id = ? AND link = ? AND read = 0').bind(other, link).first();
           if (!dup) await this.env.DB.prepare(`INSERT INTO notifications (user_id, kind, body, link) VALUES (?, 'message', ?, ?)`)
             .bind(other, `New message from ${me.name}`, link).run();
