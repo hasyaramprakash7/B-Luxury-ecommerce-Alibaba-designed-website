@@ -1,10 +1,12 @@
+import { appsOrigin } from '../../lib/appsurl';
 import { html, raw, SafeHtml, type VendorRow, mediaUrl, money, statusBadge, isApproved } from './ui';
 import { icon } from '../ui';
 import { qrSvg } from './qr';
 
 export function storeLinkCard(vendor: VendorRow, origin: string): SafeHtml {
-  const url = `${origin}/${vendor.slug}`;
   const live = isApproved(vendor);
+  // approved stores share the vendor-app address (opens in Chrome, not the B Luxury app); pending ones stay on the owner-preview address
+  const url = `${live ? appsOrigin(origin) : origin}/${vendor.slug}/`;
   let qr = '';
   try { qr = qrSvg(url, 168); } catch { /* ignore */ }
   const text = `Visit ${vendor.company_name} on B Luxury: ${url}`;

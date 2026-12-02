@@ -33,6 +33,7 @@ Every approved store `/<slug>/` is its own installable app:
 ### Vendor-app address (`apps-worker/`)
 - Forwards every request to the main Worker through a service binding, so the data, logins and pages are the same.
 - Marketplace pages are never shown there: `/cart`, `/search`, `/login`, `/p/<id>` and so on are mapped into the vendor's own pages, based on which store the visitor came from.
+- **Shared store links use this address.** The link, QR code, Share, WhatsApp and Email buttons in the Seller dashboard, and the *My app* page, give `bluxury-apps…/<slug>/`. A friend who has the B Luxury app installed therefore opens it in Chrome, not inside the B Luxury app, and can install the store's own app from there. Stores still awaiting approval keep the main address so the owner can preview them while signed in.
 - Deploy it with `cd apps-worker && npx wrangler deploy`.
 
 ### Cart rules
