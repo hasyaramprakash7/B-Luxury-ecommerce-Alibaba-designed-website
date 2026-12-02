@@ -229,7 +229,7 @@ app.all('/:slug/x/*', async (c) => {
     .replace(/<link rel="icon"[^>]*>/, `<link rel="icon" href="${esc(icon)}">`).replace(/<link rel="apple-touch-icon"[^>]*>/, `<link rel="apple-touch-icon" href="${esc(icon)}">`)
     .replace(/<title>([^<]*)<\/title>/, (_m, t) => `<title>${String(t).replace(/\s*[|—-]\s*B Luxury\s*$/, '')}</title>`)
     .replace(/data-app="[a-z]+"/, `data-app="store" data-store="${esc(slug)}" data-store-name="${esc(v.company_name)}"`)
-    .replace('</head>', `${customAccent(v) ? `<style>:root,:root[data-theme=dark]{--brand:${customAccent(v)};--brand-600:${customAccent(v)}}</style>` : ''}</head>`);
+    .replace('</head>', `${customAccent(v) ? `<style>:root,:root[data-theme=dark]{--brand:${customAccent(v)};--brand-600:${customAccent(v)};--brand-d:${customAccent(v)};--bar:linear-gradient(135deg,color-mix(in srgb,${customAccent(v)} 72%,#000) 0%,${customAccent(v)} 100%)}</style>` : ''}</head>`);
   if (h.includes('auth-split')) {
     h = h.replace(/<aside class="auth-art"[\s\S]*?<\/aside>/, () => authArt(store)).replace(/<a class="auth-brand"[\s\S]*?<\/a>/, () => authBrand(store));
     const alt = target === '/signup'

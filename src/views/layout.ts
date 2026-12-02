@@ -229,7 +229,7 @@ export function layout(o: LayoutOpts): string {
   }
   const scripts = ['/js/market.js', ...(o.scripts || [])];
   const tc = brand || (app === 'admin' ? '#012d24' : '#0a5c4c');
-  const brandCss = brand ? `<style>:root,:root[data-theme=dark]{--brand:${brand};--brand-600:${brand};--brand-d:${brand}}</style>` : '';
+  const brandCss = brand ? `<style>:root,:root[data-theme=dark]{--brand:${brand};--brand-600:${brand};--brand-d:${brand};--bar:linear-gradient(135deg,color-mix(in srgb,${brand} 72%,#000) 0%,${brand} 100%)}</style>` : '';
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <script>${THEME_BOOT}</script>
