@@ -102,15 +102,15 @@
     var SHARE = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px" aria-hidden="true"><path d="M12 3v12M8 7l4-4 4 4M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>';
     var short = name.replace(/[<>&]/g, '');
     if (isIOS) steps = STORE && standalone
-      ? ['Tap <b>Copy store link</b> below.', 'Open <b>Safari</b> and paste the link in the address bar, then go.', 'Tap the <b>Share</b> button ' + SHARE + ' at the bottom of Safari.', 'Scroll down and tap <b>Add to Home Screen</b>, then tap <b>Add</b> (top right).', short + ' appears on your home screen with its own logo.']
+      ? ['Open this store in <b>Safari</b>.', 'Tap the <b>Share</b> button ' + SHARE + ' at the bottom of Safari.', 'Tap <b>Add to Home Screen</b>, then <b>Add</b>.', short + ' appears on your home screen with its own logo.']
       : ['Make sure you are in <b>Safari</b> (not inside another app).', 'Tap the <b>Share</b> button ' + SHARE + ' at the bottom of the screen.', 'Scroll down and tap <b>Add to Home Screen</b>.', 'Tap <b>Add</b> (top right). ' + short + ' appears on your home screen.'];
-    else if (STORE && standalone) steps = ['Tap <b>Copy store link</b> below.', 'Open the <b>Chrome</b> app (not this app) and <b>paste the link in the address bar</b>, then go. Do not tap the link: Android would bring it back into B Luxury.', 'Tap the Chrome menu &#8942; &rarr; <b>Install app</b> (or the <b>Install</b> bar). ' + short + ' gets its own icon.'];
+    else if (STORE && standalone) steps = ['Open the browser menu &#8942; and tap <b>Install app</b>.', short + ' gets its own icon and opens like a normal app.'];
     sheet = d.createElement('div');
     sheet.className = 'pwa-sheet-wrap';
     sheet.innerHTML = '<div class="pwa-sheet-bg" data-close></div><div class="pwa-sheet" role="dialog" aria-modal="true" aria-labelledby="pwa-sheet-t">' +
       '<img src="' + ((app === 'store' && d.querySelector('link[rel="icon"]')) ? d.querySelector('link[rel="icon"]').getAttribute('href') : '/icons/' + app + '-192.png') + '" width="56" height="56" alt="" class="pwa-sheet-icon">' +
       '<h2 id="pwa-sheet-t">Install ' + name + '</h2><ol>' + steps.map(function (s) { return '<li>' + s + '</li>'; }).join('') + '</ol>' +
-      (link ? '<button type="button" class="btn btn-gold" data-copy-link="' + link + '" style="margin-bottom:8px">Copy store link</button>' : '') + '<button type="button" class="btn btn-primary pwa-sheet-ok" data-close>Got it</button></div>';
+      '<button type="button" class="btn btn-primary pwa-sheet-ok" data-close>Got it</button></div>';
     d.body.appendChild(sheet);
     sheet.addEventListener('click', function (e) { if (e.target.closest && e.target.closest('[data-close]')) closeSheet(); });
     d.addEventListener('keydown', onKey);
@@ -121,6 +121,11 @@
   function install(app) {
     app = app || APP;
     if (app !== APP) { location.href = APPS[app].target; return; }
+    if (!deferred && STORE && standalone && !installed && !isIOS && !/[?&]install=1/.test(location.search)) {
+      // inside the installed B Luxury app: reload this store's install page, the same flow the Seller/Admin installs use
+      location.href = '/' + STORE.slug + '/?install=1';
+      return;
+    }
     if (deferred) {
       var p = deferred; deferred = null;
       p.prompt();
