@@ -3,7 +3,7 @@ import type { AppEnv, Env, AppEvent } from './types';
 import { sessionMiddleware } from './middleware/session';
 import { securityHeaders } from './middleware/security';
 import auth from './routes/auth';
-import signin from './routes/signin';
+import signin, { signinStatus } from './routes/signin';
 import media from './routes/media';
 import api from './routes/api';
 import admin from './routes/admin';
@@ -23,7 +23,7 @@ export { InventoryDO } from './do/inventory';
 const app = new Hono<AppEnv>();
 app.use('*', securityHeaders);
 app.use('*', sessionMiddleware);
-app.get('/health', (c) => c.json({ ok: true, site: c.env.SITE_NAME }));
+app.get('/health', (c) => c.json({ ok: true, site: c.env.SITE_NAME, signin: signinStatus(c.env) }));
 
 // Order matters: platform routes first, vendor storefront (/:slug) LAST.
 app.route('/', pwa);

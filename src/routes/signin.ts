@@ -36,6 +36,18 @@ async function limited(env: Env, key: string, max: number, windowSec: number): P
   return false;
 }
 
+/** Setup check for /health: says what kind of value each key holds, never the value. */
+export function signinStatus(env: Env) {
+  const id = (env.GOOGLE_CLIENT_ID || '').trim(), sec = (env.GOOGLE_CLIENT_SECRET || '').trim();
+  const google = !id || !sec ? 'missing'
+    : /^[\w-]+\.apps\.googleusercontent\.com$/.test(id) ? (sec.startsWith('GOCSPX-') ? 'ok' : 'secret-has-unexpected-format')
+    : id.startsWith('GOCSPX-') ? 'client-id-slot-holds-the-secret'
+    : /googleusercontent/.test(id) ? 'client-id-has-extra-characters'
+    : 'client-id-wrong-format';
+  const wa = env.WHATSAPP_LOGIN_NUMBER && env.WHATSAPP_APP_SECRET ? 'ok' : 'missing';
+  return { google, whatsapp: wa, linkedin: env.LINKEDIN_CLIENT_ID && env.LINKEDIN_CLIENT_SECRET ? 'ok' : 'missing' };
+}
+
 /** Which sign-in methods are switched on (used by the login page). */
 export function providers(env: Env) {
   return {

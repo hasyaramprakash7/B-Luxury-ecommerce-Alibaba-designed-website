@@ -539,6 +539,35 @@ app.get('/help', (c) => {
   return render(c, { title: 'Help Center', body });
 });
 
+/* ---------------------------------------------------------- legal pages */
+const legal = (c: any, title: string, eyebrow: string, sections: [string, string][]) => render(c, {
+  title,
+  body: html`<div class="static-hero"><div class="container"><span class="eyebrow">${eyebrow}</span><h1>${title}</h1><p>Last updated: 3 December 2026</p></div></div>
+  <div class="container container-narrow legal">${sections.map(([h, p]) => html`<h2>${h}</h2><p>${p}</p>`)}
+    <p class="muted">Questions? <a href="/messages">Message us</a> or visit the <a href="/help">Help Center</a>.</p></div>`,
+});
+
+app.get('/privacy', (c) => legal(c, 'Privacy Policy', 'Your data', [
+  ['What we collect', 'Your name, email or username, phone number, shipping addresses, orders, messages with suppliers, and the sign-in methods you use. If you sign in with Google or LinkedIn we receive your name, email address and an account ID from them. If you sign in with WhatsApp we receive the phone number that sent the sign-in code. Fingerprint and Face ID never leave your phone: we only store a public key that cannot be used to recreate them.'],
+  ['Why we use it', 'To create and secure your account, process and deliver orders, hold payments in escrow, let you chat with suppliers, send order notifications you ask for, and prevent fraud and abuse.'],
+  ['Who we share it with', 'The supplier of an order receives the name, phone number and address needed to ship it. We use Cloudflare to host the site and store data. We do not sell your personal data and do not share it for advertising.'],
+  ['Cookies', 'We use a few necessary cookies: to keep you signed in, remember your cart, protect forms against forgery, and show guest orders to the browser that placed them. We do not use advertising or tracking cookies.'],
+  ['Guest orders', 'If you buy without an account, your order is linked to a private cookie in that browser and to the phone number you gave. If you later sign in with WhatsApp on that number, those orders move into your account.'],
+  ['Keeping and deleting data', 'We keep account and order data while your account is open and as long as needed for orders, refunds, disputes and legal duties. You can ask us to delete your account and personal data at any time by messaging us; we will remove it unless we must keep it by law.'],
+  ['Your choices', 'You can update your profile and addresses, add or remove sign-in methods and passkeys in My account, and turn notifications off in your browser or app settings.'],
+]));
+
+app.get('/terms', (c) => legal(c, 'Terms of Service', 'The rules', [
+  ['About B Luxury', 'B Luxury is a marketplace that connects buyers with independent suppliers. Suppliers are responsible for their products, descriptions, prices and shipping.'],
+  ['Your account', 'Keep your sign-in methods safe. You are responsible for activity on your account. Tell us at once if you think someone else has used it. We may suspend accounts that break these terms or the law.'],
+  ['Orders and payments', 'When you place an order, the payment is held in Trade Assurance escrow and released to the supplier only after you confirm receipt, or after a dispute is resolved. Prices, minimum quantities and delivery times are set by each supplier.'],
+  ['Refunds and disputes', 'If an order is not shipped or does not match what was agreed, request a refund from the order page. We review evidence from both sides and decide on the escrowed payment.'],
+  ['Suppliers', 'Suppliers must give accurate information, sell only goods they are allowed to sell, ship on time, and follow applicable laws. New businesses are reviewed before their store goes public.'],
+  ['Not allowed', 'Illegal, counterfeit or unsafe goods; fraud; misusing other people\'s data; attacking or overloading the site; and attempts to get around escrow.'],
+  ['Liability', 'The site is provided as is. To the extent the law allows, B Luxury is not liable for indirect losses or for the acts of suppliers or buyers, beyond the escrowed amount of the order concerned.'],
+  ['Changes', 'We may update these terms. The date at the top shows the latest version; using the site after a change means you accept it.'],
+]));
+
 app.get('/dropshipping', (c) => {
   const body = html`<div class="static-hero"><div class="container"><span class="eyebrow">Sell without inventory</span><h1>Dropshipping with B Luxury</h1><p>Sell without holding inventory. Pick products from verified suppliers, and they ship directly to your customers.</p><a class="btn btn-gold btn-lg" href="/search?instant=1">Browse instant-order products</a></div></div>
   <div class="container"><div class="grid cols-3">

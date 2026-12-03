@@ -182,7 +182,7 @@ function marketFooter(): SafeHtml {
       <div class="app-badges"><a class="app-badge" href="/apps">${icon('install')}<span><small>Install the</small><b>Shopper app</b></span></a><a class="app-badge" href="/apps">${icon('store')}<span><small>Install the</small><b>Seller app</b></span></a></div></div>
     <div><h4>Buy</h4><ul><li><a href="/categories">All categories</a></li><li><a href="/rfq/new">Request for quotation</a></li><li><a href="/dropshipping">Dropshipping</a></li><li><a href="/suppliers">Find suppliers</a></li></ul></div>
     <div><h4>Sell</h4><ul><li><a href="/signup?as=seller">Become a supplier</a></li><li><a href="/seller">Seller center</a></li><li><a href="/verified">Get verified</a></li><li><a href="/apps">Seller app</a></li></ul></div>
-    <div><h4>Support</h4><ul><li><a href="/help">Help Center</a></li><li><a href="/help#ta">Trade Assurance</a></li><li><a href="/help#shipping">Shipping &amp; delivery</a></li><li><a href="/help#disputes">Disputes &amp; refunds</a></li></ul></div>
+    <div><h4>Support</h4><ul><li><a href="/help">Help Center</a></li><li><a href="/help#ta">Trade Assurance</a></li><li><a href="/help#shipping">Shipping &amp; delivery</a></li><li><a href="/help#disputes">Disputes &amp; refunds</a></li><li><a href="/privacy">Privacy Policy</a></li><li><a href="/terms">Terms of Service</a></li></ul></div>
     <div><h4>Company</h4><ul><li><a href="/help#about">About B Luxury</a></li><li><a href="/verified">Verification programme</a></li><li><a href="/apps">Get the apps</a></li><li><a href="/login">Sign in</a></li></ul></div>
   </div>
   <div class="pay-row" aria-label="Payment and trust">${icon('lock')}<span class="pay">Secure escrow</span><span class="pay">Visa</span><span class="pay">Mastercard</span><span class="pay">Bank transfer</span><span class="pay">${icon('shield')} Trade Assurance</span><span class="pay">${icon('badge-check')} Verified suppliers</span></div>
@@ -241,7 +241,7 @@ export function layout(o: LayoutOpts): string {
     inner = o.store
       ? `${storeBar(o)}<main id="main">${body}</main>${storeFooter(o)}`
       : `<div class="store-bar"><div class="container"><span>${String(logo())}</span><span class="store-bar-links"><a href="/">Marketplace</a> &middot; <a href="/rfq/new">RFQ</a> &middot; ${o.user ? `<a href="/account">${esc(o.user.username)}</a>` : '<a href="/login">Sign in</a>'}</span></div></div><main id="main">${body}</main>
-<footer class="footer footer-slim"><div class="container footer-bottom" style="border:0;margin:0;padding:0"><span>Powered by <a href="/">B Luxury</a> &middot; Protected by Trade Assurance</span><span><a href="/help">Help</a> &middot; <a href="/apps">Get the app</a></span></div></footer>`;
+<footer class="footer footer-slim"><div class="container footer-bottom" style="border:0;margin:0;padding:0"><span>Powered by <a href="/">B Luxury</a> &middot; Protected by Trade Assurance</span><span><a href="/help">Help</a> &middot; <a href="/privacy">Privacy</a> &middot; <a href="/terms">Terms</a> &middot; <a href="/apps">Get the app</a></span></div></footer>`;
   } else {
     inner = `<main id="main" style="flex:1">${body}</main>`;
   }

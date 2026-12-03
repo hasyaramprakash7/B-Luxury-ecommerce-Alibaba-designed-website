@@ -148,6 +148,7 @@ function renderLogin(c: any, o: { errors?: string[]; username?: string; next?: s
       </form>
     </div>
     <p class="auth-alt">New to B Luxury? <a href="/signup${nq}">Create an account</a>. Selling? <a href="/signup?as=seller">Open a store</a>. Staff? <a href="/admin/register">Request admin access</a>.</p>
+    <p class="auth-alt small">By continuing you agree to the <a href="/terms">Terms</a> and <a href="/privacy">Privacy Policy</a>.</p>
   `);
   return layout({ title: 'Sign in', body, user: c.get('user'), csrf: c.get('csrf'), chrome: 'bare' });
 }
