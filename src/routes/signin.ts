@@ -11,7 +11,7 @@ import {
 import { isoBase64URL } from '@simplewebauthn/server/helpers';
 import type { AppEnv, Env } from '../types';
 import { randomToken, timingSafeEqual } from '../lib/auth';
-import { requireUser, csrfCheck, verifyCsrf } from '../lib/session';
+import { requireUser, csrfCheck, verifyCsrf, appStore, pickStore, loadSession, otherAppSession } from '../lib/session';
 import { appsOrigin } from '../lib/appsurl';
 import {
   findOrCreate, linkGuestOrders, signIn, bindBrowser, boundBrowser, createHandoff, consumeHandoff,
@@ -182,7 +182,7 @@ export async function verifyWhatsApp(env: Env, code: string, phone: string, name
 /* ====================================================================== Google / LinkedIn
    One redirect address per provider, always on the main address. A sign-in started inside a vendor app
    comes back to the main address and is handed over with a 60-second single-use token. */
-interface OAuthState { p: Provider; origin: string; next: string; back: string; nonce: string; verifier?: string; link?: number }
+interface OAuthState { p: Provider; origin: string; next: string; back: string; nonce: string; verifier?: string; link?: number; store?: string }
 
 const b64url = (u: Uint8Array) => btoa(String.fromCharCode(...u)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 async function pkce(): Promise<{ verifier: string; challenge: string }> {
@@ -233,13 +233,13 @@ export function inStore(path: string, store: string): string {
 
 async function startOAuth(c: C, p: Provider) {
   const env = c.env, on = providers(env);
-  const store = storeOf(c);
+  const store = (await appStore(c)) || storeOf(c);
   const back = store ? `/${store}/x/login` : loginPath(c.req.query('back'));
   const next = inStore(safeReturn(c.req.query('next'), '/'), store);
   if (!(p === 'google' ? on.google : on.linkedin)) return c.redirect(loginErr(back, next, 'This sign-in option is not available.'), 302);
   const origin = new URL(c.req.url).origin;
   const state = randomToken(24);
-  const st: OAuthState = { p, origin, next, back, nonce: bindBrowser(c, 'bl_oa') };
+  const st: OAuthState = { p, origin, next, back, nonce: bindBrowser(c, 'bl_oa'), store: store || undefined };
   // "Add Google" from Account: needs the session's csrf token in the link, so another site cannot start it
   if (c.req.query('link') === '1') {
     const u = c.var.user;
@@ -310,12 +310,13 @@ async function finishOAuth(c: C, p: Provider) {
   const okOrigin = (o: string) => o === main || o === appsOrigin(main) || o === new URL(c.req.url).origin;
   if (!st || st.p !== p || !okOrigin(st.origin)) return c.redirect('/login?err=' + encodeURIComponent('Sign-in expired. Please try again.'), 302);
   const fail = (msg: string) => c.redirect(st.origin + loginErr(st.back, st.next, msg), 302);
+  if (st.store) pickStore(c, st.store); // sign in to the vendor app it started in, not every vendor app
   const code = c.req.query('code');
   if (!code) return fail(c.req.query('error') === 'access_denied' ? 'Sign-in was cancelled.' : 'Sign-in failed. Please try again.');
   const id = await exchange(c, p, code, st);
   if ('error' in id) return fail(id.error);
   if (st.link) {
-    if (st.origin === new URL(c.req.url).origin && (c.var.user?.id !== st.link || !boundBrowser(c, 'bl_oa', st.nonce))) return fail('Please try again from your account page.');
+    if (st.origin === new URL(c.req.url).origin && ((await loadSession(c))?.uid !== st.link || !boundBrowser(c, 'bl_oa', st.nonce))) return fail('Please try again from your account page.');
     const l = await linkIdentity(env, st.link, p, id.sub, { email: id.email, emailVerified: id.verified });
     return c.redirect(st.origin + ('error' in l ? st.back + '?err=' + encodeURIComponent(l.error) : addMsg(st.back, l.note)), 303);
   }
@@ -342,9 +343,39 @@ app.get('/auth/handoff', async (c) => {
   const d = await consumeHandoff(c.env, c.req.query('t') || '');
   if (!d) return c.redirect(back + '?err=' + encodeURIComponent('Sign-in link expired. Please try again.'), 302);
   if (!boundBrowser(c, 'bl_oa', d.nonce)) return c.redirect(back + '?err=' + encodeURIComponent('Please finish signing in on the same browser you started in.'), 302);
+  const hs = slugOf(safeReturn(d.returnTo, '/'));
+  if (hs) pickStore(c, hs);
   await signIn(c, d.userId, !!d.offer);
   c.header('Cache-Control', 'no-store');
   return c.redirect(addMsg(safeReturn(d.returnTo, '/'), d.note), 303);
+});
+
+/* ------------------------------------------------ one tap into another store's app
+   Each vendor app has its own sign-in. When this phone is already signed in to a different store's app,
+   that store's sign-in page offers "Continue as <name>": one tap, no Google / WhatsApp round trip. */
+export async function otherAccount(c: C): Promise<{ uid: number; name: string } | null> {
+  const s = await otherAppSession(c);
+  if (!s) return null;
+  const u = await c.env.DB.prepare(`SELECT id, role, COALESCE(NULLIF(full_name, ''), username) AS name, COALESCE(status,'active') AS status FROM users WHERE id = ?`)
+    .bind(s.uid).first<{ id: number; role: string; name: string; status: string }>();
+  if (!u || u.status !== 'active' || u.role === 'admin') return null;
+  const rev = parseInt((await c.env.KV.get('revoke:' + u.id)) || '0', 10);
+  if (rev && s.created <= rev) return null;
+  return { uid: u.id, name: u.name };
+}
+
+app.post('/auth/continue', async (c) => {
+  const o = c.req.header('origin');
+  if (o && o !== new URL(c.req.url).origin) return c.text('Forbidden', 403);
+  const store = await appStore(c);
+  if (!store) return c.redirect('/login', 303);
+  const f = await c.req.parseBody();
+  const next = inStore(safeReturn(String(f.next || ''), '/'), store);
+  if (c.var.user) return c.redirect(next, 303);
+  const a = await otherAccount(c);
+  if (!a) return c.redirect(`/${store}/x/login?err=` + encodeURIComponent('Please sign in again.'), 303);
+  await signIn(c, a.uid);
+  return c.redirect(next, 303);
 });
 
 /* ====================================================================== passkeys

@@ -8,7 +8,7 @@ import { hashPassword, verifyPassword } from '../lib/auth';
 import { createSession, destroySession, verifyCsrf } from '../lib/session';
 import { notifySupers } from '../lib/approval';
 import { layout } from '../views/layout';
-import { providers } from './signin';
+import { providers, otherAccount } from './signin';
 
 const app = new Hono<AppEnv>();
 
@@ -129,7 +129,7 @@ function methods(c: any, next: string | null | undefined, mode: 'login' | 'signu
 }
 
 /** Sign-in page: passkey, WhatsApp, Google, LinkedIn, then password (staff / existing accounts). */
-function renderLogin(c: any, o: { errors?: string[]; username?: string; next?: string | null; msg?: string } = {}): string {
+function renderLogin(c: any, o: { errors?: string[]; username?: string; next?: string | null; msg?: string; other?: { name: string } | null } = {}): string {
   const nq = o.next ? '?next=' + encodeURIComponent(o.next) : '';
   const body = authShell(html`
     <a class="auth-brand" href="/"><img src="/img/logo-bluxury.png" alt="" width="44" height="44"><span><b>B</b> Luxury</span></a>
@@ -137,6 +137,12 @@ function renderLogin(c: any, o: { errors?: string[]; username?: string; next?: s
     <p class="auth-sub">Sign in or create your account in one tap. No password needed.</p>
     ${o.msg ? html`<div class="alert" role="status">${o.msg}</div>` : ''}
     ${errorBox(o.errors || [])}
+    ${o.other ? html`<form class="auth-continue" method="post" action="/auth/continue">
+      ${o.next ? html`<input type="hidden" name="next" value="${o.next}">` : ''}
+      <button class="btn btn-gold btn-lg btn-block" type="submit">Continue as ${o.other.name}</button>
+      <p class="small muted">You are signed in to another store's app on this phone. One tap signs you in here too.</p>
+    </form>
+    <p class="auth-or"><span>or use another way</span></p>` : ''}
     ${methods(c, o.next, 'login')}
     <div class="auth-pw"><p class="auth-or"><span>or sign in with your email / username and password</span></p>
       <form method="post" action="/login" novalidate>
@@ -235,12 +241,14 @@ app.get('/api/auth/check-slug', async (c) => {
 });
 
 // ───────────────────────── login ─────────────────────────
-app.get('/login', (c) => {
+app.get('/login', async (c) => {
   const user = c.get('user');
   const next = safeNext(c.req.query('next'));
   if (user) return c.redirect(homeFor(user.role, next, !!user.is_super));
   const q = (k: string) => (c.req.query(k) || '').slice(0, 300);
-  return c.html(renderLogin(c, { next, errors: q('err') ? [q('err')] : [], msg: q('msg') }));
+  const other = await otherAccount(c); // inside a vendor app: the account used in another store's app
+  c.header('Cache-Control', 'no-store');
+  return c.html(renderLogin(c, { next, errors: q('err') ? [q('err')] : [], msg: q('msg'), other }));
 });
 
 app.post('/login', async (c) => {

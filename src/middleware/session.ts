@@ -1,4 +1,4 @@
-// A1/B3. Loads user from KV session cookie `bl_session`, sets c.var.user / c.var.csrf.
+// A1/B3. Loads user from the KV session cookie (`bl_session`, or `bl_s_<slug>` inside a vendor app), sets c.var.user / c.var.csrf.
 // Accounts that are pending / rejected / suspended are treated as signed out; sessions older than a revoke stamp are ignored.
 import type { MiddlewareHandler } from 'hono';
 import type { AppEnv, SessionUser } from '../types';
@@ -15,7 +15,7 @@ interface Row {
 export const sessionMiddleware: MiddlewareHandler<AppEnv> = async (c, next) => {
   c.set('user', null);
   c.set('csrf', '');
-  if (!SKIP.test(c.req.path) && c.req.header('cookie')?.includes('bl_session=')) {
+  if (!SKIP.test(c.req.path) && /(^|;\s*)bl_s/.test(c.req.header('cookie') || '')) {
     const s = await loadSession(c);
     if (s) {
       const row = await c.env.DB.prepare(

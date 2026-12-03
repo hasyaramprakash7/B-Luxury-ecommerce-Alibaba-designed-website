@@ -19,9 +19,48 @@ function cookieDomain(c: Context<AppEnv>): string | undefined {
   const host = new URL(c.req.url).hostname.toLowerCase(), bare = d.replace(/^\./, '');
   return host === bare || host.endsWith('.' + bare) ? d : undefined;
 }
-function setSessionCookie(c: Context<AppEnv>, token: string) {
-  setCookie(c, SESSION_COOKIE, token, {
-    path: '/', httpOnly: true, secure: isHttps(c), sameSite: 'Lax', maxAge: SESSION_TTL, domain: cookieDomain(c),
+/* ---------------------------------------------------------- one sign-in per vendor app
+   All vendor apps live on one address (bluxury-apps.*), one folder per store. Each store's app keeps its own
+   sign-in cookie (bl_s_<slug>), so signing out of one store's app leaves the person signed in to the others.
+   The store comes from: an explicit choice (OAuth callback), the x-bl-store header (set by the /<slug>/x/
+   proxy), the path (/<slug>/...), or the same-address page that made the request (Referer). */
+const STORE_PICK = new WeakMap<Request, string>();
+let slugCache: { at: number; set: Set<string> } | null = null;
+async function storeSlugs(env: AppEnv['Bindings']): Promise<Set<string>> {
+  if (slugCache && Date.now() - slugCache.at < 60_000) return slugCache.set;
+  try {
+    const { results } = await env.DB.prepare('SELECT slug FROM vendors WHERE slug IS NOT NULL').all<{ slug: string }>();
+    slugCache = { at: Date.now(), set: new Set(results.map((r) => r.slug)) };
+  } catch { slugCache = { at: Date.now(), set: slugCache?.set ?? new Set() }; }
+  return slugCache.set;
+}
+const firstSeg = (p: string) => p.split('/')[1] || '';
+const onAppsHost = (c: Context<AppEnv>) => new URL(c.req.url).hostname.startsWith('bluxury-apps.');
+
+/** The store whose app this request belongs to ('' on the main address or outside any store). */
+export async function appStore(c: Context<AppEnv>): Promise<string> {
+  if (!onAppsHost(c)) return '';
+  const picked = STORE_PICK.get(c.req.raw);
+  if (picked !== undefined) return picked;
+  const here = new URL(c.req.url);
+  const cands = [c.req.header('x-bl-store') || '', firstSeg(here.pathname)];
+  try { const r = new URL(c.req.header('referer') || ''); if (r.host === here.host) cands.push(firstSeg(r.pathname)); } catch { /* none */ }
+  const ok = cands.filter((s) => /^[a-z0-9][a-z0-9-]{0,60}$/.test(s));
+  if (!ok.length) return '';
+  const slugs = await storeSlugs(c.env);
+  return ok.find((s) => slugs.has(s)) || '';
+}
+/** Use this store's sign-in for the rest of the request (e.g. coming back from Google). */
+export function pickStore(c: Context<AppEnv>, slug: string) { if (onAppsHost(c)) STORE_PICK.set(c.req.raw, slug); }
+const STORE_COOKIE = 'bl_s_';
+export async function sessionCookieName(c: Context<AppEnv>): Promise<string> {
+  const s = await appStore(c);
+  return s ? STORE_COOKIE + s : SESSION_COOKIE;
+}
+
+function setSessionCookie(c: Context<AppEnv>, name: string, token: string) {
+  setCookie(c, name, token, {
+    path: '/', httpOnly: true, secure: isHttps(c), sameSite: 'Lax', maxAge: SESSION_TTL, domain: name === SESSION_COOKIE ? cookieDomain(c) : undefined,
   });
 }
 
@@ -30,7 +69,7 @@ export async function createSession(c: Context<AppEnv>, userId: number): Promise
   const token = randomToken(32);
   const data: SessionData = { uid: userId, csrf: randomToken(24), created: Date.now(), seen: Date.now() };
   await c.env.KV.put('sess:' + token, JSON.stringify(data), { expirationTtl: SESSION_TTL });
-  setSessionCookie(c, token);
+  setSessionCookie(c, await sessionCookieName(c), token);
   c.set('csrf', data.csrf);
   return data.csrf;
 }
@@ -38,28 +77,48 @@ export async function createSession(c: Context<AppEnv>, userId: number): Promise
 /** Rolling sessions: an active visit pushes the 90-day expiry forward (at most once a day). */
 export async function refreshSession(c: Context<AppEnv>, s: SessionData): Promise<void> {
   if (Date.now() - (s.seen ?? s.created) < REFRESH_AFTER) return;
-  const token = getCookie(c, SESSION_COOKIE);
+  const name = await sessionCookieName(c);
+  const token = getCookie(c, name);
   if (!token) return;
   const next: SessionData = { ...s, seen: Date.now() };
   const put = c.env.KV.put('sess:' + token, JSON.stringify(next), { expirationTtl: SESSION_TTL });
   try { c.executionCtx.waitUntil(put); } catch { await put; }
-  setSessionCookie(c, token);
+  setSessionCookie(c, name, token);
 }
 
-export async function loadSession(c: Context<AppEnv>): Promise<SessionData | null> {
-  const token = getCookie(c, SESSION_COOKIE);
+async function readSession(c: Context<AppEnv>, token: string | undefined): Promise<SessionData | null> {
   if (!token || token.length > 128) return null;
   const raw = await c.env.KV.get('sess:' + token);
   if (!raw) return null;
   try { return JSON.parse(raw) as SessionData; } catch { return null; }
 }
+export async function loadSession(c: Context<AppEnv>): Promise<SessionData | null> {
+  return readSession(c, getCookie(c, await sessionCookieName(c)));
+}
+
+/**
+ * On a store's sign-in page: the account this phone is signed in to in another store's app (for a one-tap
+ * "Continue as ..."). Only sessions this browser already holds; null on the main address.
+ */
+export async function otherAppSession(c: Context<AppEnv>): Promise<SessionData | null> {
+  if (!(await appStore(c))) return null;
+  const mine = await sessionCookieName(c);
+  const all = getCookie(c);
+  const names = Object.keys(all).filter((n) => n !== mine && (n.startsWith(STORE_COOKIE) || n === SESSION_COOKIE)).slice(0, 8);
+  for (const n of names) {
+    const s = await readSession(c, all[n]);
+    if (s) return s;
+  }
+  return null;
+}
 
 export async function destroySession(c: Context<AppEnv>): Promise<void> {
-  const token = getCookie(c, SESSION_COOKIE);
+  const name = await sessionCookieName(c);
+  const token = getCookie(c, name);
   if (token) await c.env.KV.delete('sess:' + token);
-  deleteCookie(c, SESSION_COOKIE, { path: '/', secure: isHttps(c) });
+  deleteCookie(c, name, { path: '/', secure: isHttps(c) });
   const domain = cookieDomain(c);
-  if (domain) deleteCookie(c, SESSION_COOKIE, { path: '/', secure: isHttps(c), domain });
+  if (domain && name === SESSION_COOKIE) deleteCookie(c, name, { path: '/', secure: isHttps(c), domain });
 }
 
 const wantsJson = (c: Context<AppEnv>) =>

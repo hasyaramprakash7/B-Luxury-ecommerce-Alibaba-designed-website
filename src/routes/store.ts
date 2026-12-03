@@ -212,6 +212,7 @@ app.all('/:slug/x/*', async (c) => {
   if (c.req.method === 'GET' && target === '/messages' && x.user?.vendor?.id !== v.id) { target = '/messages/start'; search = '?vendor=' + v.id; }
   if (c.req.method === 'GET' && ['/orders', '/messages', '/wishlist'].includes(target)) search = (search ? search + '&' : '?') + 'shop=' + slug;
   const headers = new Headers(c.req.raw.headers);
+  headers.set('x-bl-store', slug); // this store's own sign-in (see appStore in lib/session)
   const init: RequestInit = { method: c.req.method, headers, redirect: 'manual' };
   if (c.req.method !== 'GET' && c.req.method !== 'HEAD') init.body = await c.req.raw.arrayBuffer();
   const res = await root.fetch(new Request(u.origin + target + search, init), c.env, c.executionCtx);

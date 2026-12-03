@@ -1,5 +1,5 @@
 /* B Luxury service worker (shopper / seller / admin apps share this file). */
-const VERSION = 'v3-9';
+const VERSION = 'v3-10';
 const STATIC = 'bl-static-' + VERSION;
 const PAGES = 'bl-pages-' + VERSION;
 const MEDIA = 'bl-media-' + VERSION;
