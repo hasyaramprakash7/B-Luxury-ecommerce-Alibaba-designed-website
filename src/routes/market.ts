@@ -5,6 +5,8 @@ import type { AppEnv } from '../types';
 import { usd } from '../types';
 import { html, raw, SafeHtml } from '../lib/html';
 import { layout, type LayoutOpts } from '../views/layout';
+import { customAccent } from '../views/store/pages';
+import { searchWords, textMatch, typoMatch, bestMatch, type TextMatch } from '../lib/search';
 import {
   icon, categoryIcon, imgUrl, productCard, supplierCard, ratingStars, priceTierTable, breadcrumb, pagination, emptyState, productUrl, slugText,
   PRODUCT_CARD_SELECT, PRODUCT_CARD_FROM, PRODUCT_VISIBLE, TA_POINTS,
@@ -22,7 +24,8 @@ const int = (v: string | undefined, def: number, min = 0, max = 1e9) => {
   return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : def;
 };
 const like = (s: string) => '%' + s.replace(/[\\%_]/g, '\\$&') + '%';
-const terms = (q: string) => q.split(/\s+/).filter(Boolean).slice(0, 6);
+/** Search words of a query; a query made only of small words is searched as typed. */
+const queryWords = (q: string) => { const w = searchWords(q); return w.length || !q.trim() ? w : [q.trim().toLowerCase().slice(0, 30)]; };
 const safeJson = <T,>(s: string | null | undefined, d: T): T => { try { return s ? (JSON.parse(s) as T) : d; } catch { return d; } };
 const yearsOf = (y?: number | null) => (y ? Math.max(0, new Date().getFullYear() - y) : 0);
 
@@ -158,9 +161,9 @@ function parseF(q: Record<string, string>): F {
     years: int(q.years, 0), country: (q.country || '').slice(0, 60), sort: q.sort || 'best', page: int(q.page, 1, 1, 500),
   };
 }
-function productWhere(f: F, catIds?: number[]) {
+function productWhere(f: F, catIds?: number[], m?: TextMatch) {
   const w: string[] = [], p: unknown[] = [];
-  for (const t of terms(f.q)) { w.push(`(p.title LIKE ? ESCAPE '\\' OR p.description LIKE ? ESCAPE '\\' OR v.company_name LIKE ? ESCAPE '\\')`); const l = like(t); p.push(l, l, l); }
+  if (m) { w.push(m.where); p.push(...m.params); }
   if (catIds?.length) { w.push(`p.category_id IN (${catIds.map(() => '?').join(',')})`); p.push(...catIds); }
   if (f.ta) w.push('v.trade_assurance=1');
   if (f.instant) w.push('p.instant_order=1');
@@ -174,15 +177,15 @@ function productWhere(f: F, catIds?: number[]) {
   if (f.country) { w.push('v.country=?'); p.push(f.country); }
   return { where: w.join(' AND '), params: p };
 }
-function productOrder(f: F): { sql: string; params: unknown[] } {
+function productOrder(f: F, m?: TextMatch): { sql: string; params: unknown[] } {
   switch (f.sort) {
     case 'new': return { sql: 'p.created_at DESC, p.id DESC', params: [] };
     case 'price_asc': return { sql: 'p.base_price ASC', params: [] };
     case 'price_desc': return { sql: 'p.base_price DESC', params: [] };
     case 'orders': return { sql: 'p.sold_count DESC', params: [] };
-    default: return f.q
-      ? { sql: `CASE WHEN p.title LIKE ? ESCAPE '\\' THEN 0 ELSE 1 END, v.verified DESC, p.sold_count DESC`, params: [like(terms(f.q)[0] || '')] }
-      : { sql: 'v.verified DESC, p.sold_count DESC, p.id DESC', params: [] };
+    default: return m
+      ? { sql: `${m.score} DESC, v.verified DESC, p.sold_count DESC, p.id DESC`, params: m.scoreParams }
+      :{ sql: 'v.verified DESC, p.sold_count DESC, p.id DESC', params: [] };
   }
 }
 const PAGE = 20;
@@ -220,10 +223,16 @@ function chipsRow(base: string, params: Record<string, string | undefined>, f: F
 async function productListing(c: C, opts: { base: string; hidden: Record<string, string | undefined>; catIds?: number[]; head?: SafeHtml; crumbs: SafeHtml; layoutTitle: string; desc?: string }) {
   const db = c.env.DB, q = c.req.query();
   const f = parseF(q);
-  const { where, params } = productWhere(f, opts.catIds);
-  const ord = productOrder(f);
-  const cnt = await db.prepare(`SELECT COUNT(*) AS n ${PRODUCT_CARD_FROM} WHERE ${PRODUCT_VISIBLE} ${where ? 'AND ' + where : ''}`).bind(...params).first<{ n: number }>();
-  const total = cnt?.n || 0, pages = Math.max(1, Math.ceil(total / PAGE)), page = Math.min(f.page, pages);
+  const countWith = async (m?: TextMatch) => {
+    const { where, params } = productWhere(f, opts.catIds, m);
+    return (await db.prepare(`SELECT COUNT(*) AS n ${PRODUCT_CARD_FROM} WHERE ${PRODUCT_VISIBLE} ${where ? 'AND ' + where : ''}`).bind(...params).first<{ n: number }>())?.n || 0;
+  };
+  const words = queryWords(f.q);
+  const best = words.length ? await bestMatch(db, words, countWith) : { match: undefined, total: await countWith() };
+  const match = best.match, similar = !!match && match.level > 0 && best.total > 0;
+  const { where, params } = productWhere(f, opts.catIds, match);
+  const ord = productOrder(f, match);
+  const total = best.total, pages = Math.max(1, Math.ceil(total / PAGE)), page = Math.min(f.page, pages);
   const [rows, ctry] = await Promise.all([fetchCards(db, where, params, ord.sql, PAGE, (page - 1) * PAGE, ord.params), countries(db)]);
   const keep: Record<string, string | undefined> = { ...opts.hidden, q: f.q || undefined, ta: f.ta ? '1' : undefined, instant: f.instant ? '1' : undefined, verified: f.verified ? '1' : undefined, custom: f.custom ? '1' : undefined,
     rating: f.rating ? String(f.rating) : undefined, moq: f.moq ? String(f.moq) : undefined, min: q.min, max: q.max, years: f.years ? String(f.years) : undefined, country: f.country || undefined, sort: f.sort !== 'best' ? f.sort : undefined };
@@ -235,7 +244,7 @@ async function productListing(c: C, opts: { base: string; hidden: Record<string,
     ${filterPanel(opts.base, q, f, ctry, filterHidden, 'products')}
     <section style="min-width:0">
       <div class="sortbar">${chipsRow(opts.base, keep, f)}
-      <div class="result-head"><div><b>${total.toLocaleString('en-US')}</b> product${total === 1 ? '' : 's'}${f.q ? html` for <b>&ldquo;${f.q}&rdquo;</b>` : ''}${active.length ? html` <a class="small" href="${href(opts.base, opts.hidden)}">Clear all filters</a>` : ''}</div>
+      <div class="result-head"><div><b>${total.toLocaleString('en-US')}</b> product${total === 1 ? '' : 's'}${f.q ? (similar ? html` similar to <b>&ldquo;${f.q}&rdquo;</b>` : html` for <b>&ldquo;${f.q}&rdquo;</b>`) : ''}${active.length ? html` <a class="small" href="${href(opts.base, opts.hidden)}">Clear all filters</a>` : ''}</div>
         <div class="row"><button class="btn btn-sm filter-toggle" type="button" data-filter-toggle>${icon('filter')} Filters</button>
         <form method="get" action="${opts.base}">${Object.entries(keep).filter(([k, v]) => v && k !== 'sort').map(([k, v]) => html`<input type="hidden" name="${k}" value="${v}">`)}<label class="small muted">Sort by <select class="input" style="width:auto;display:inline-block;min-height:34px;padding:4px 8px" name="sort" data-autosort onchange="this.form.submit()">${sorts.map(([v, l]) => html`<option value="${v}" ${f.sort === v ? raw('selected') : ''}>${l}</option>`)}</select></label></form></div></div></div>
       ${rows.length ? grid(rows.map((p) => productCard(p, { compare: true })), 'pg4') : emptyState('No products match', f.q ? 'Try different keywords or remove some filters, or post a request for quotation.' : 'Try removing some filters.', { href: '/rfq/new', label: 'Request for quotation' }, 'search')}
@@ -248,7 +257,7 @@ async function productListing(c: C, opts: { base: string; hidden: Record<string,
 async function supplierListing(c: C, base: string, hidden: Record<string, string | undefined>, titleStr: string) {
   const db = c.env.DB, q = c.req.query(), f = parseF(q);
   const w: string[] = [], p: unknown[] = [];
-  for (const t of terms(f.q)) { w.push(`(v.company_name LIKE ? ESCAPE '\\' OR v.main_categories LIKE ? ESCAPE '\\' OR v.tagline LIKE ? ESCAPE '\\' OR v.description LIKE ? ESCAPE '\\')`); const l = like(t); p.push(l, l, l, l); }
+  for (const t of queryWords(f.q)) { w.push(`(v.company_name LIKE ? ESCAPE '\\' OR v.main_categories LIKE ? ESCAPE '\\' OR v.tagline LIKE ? ESCAPE '\\' OR v.description LIKE ? ESCAPE '\\')`); const l = like(t); p.push(l, l, l, l); }
   if (f.ta) w.push('v.trade_assurance=1'); if (f.verified) w.push('v.verified=1');
   if (f.rating) { w.push('v.rating>=?'); p.push(f.rating); }
   if (f.years) { w.push('v.year_established<=?'); p.push(new Date().getFullYear() - f.years); }
@@ -310,7 +319,7 @@ export async function productPage(c: C, idParam: string | undefined, store?: { s
   const db = c.env.DB, id = int(idParam, 0);
   const sb = store ? '/' + store.slug : '';
   const p = id ? await db.prepare(`SELECT p.*, v.slug AS vendor_slug, v.company_name, v.logo_key, v.country AS vcountry, v.city AS vcity, v.year_established, v.verified AS vverified, v.trade_assurance AS vta,
-      v.response_hours, v.on_time_rate, v.rating AS vrating, v.rating_count AS vrating_count, v.revenue_range, v.employees, v.business_type, v.certifications, v.main_categories, v.user_id AS vuser
+      v.response_hours, v.on_time_rate, v.rating AS vrating, v.rating_count AS vrating_count, v.revenue_range, v.employees, v.business_type, v.certifications, v.main_categories, v.user_id AS vuser, v.theme_color AS vtheme
     FROM products p JOIN vendors v ON v.id=p.vendor_id WHERE p.id=? AND ${PRODUCT_VISIBLE}`).bind(id).first<any>() : null;
   if (p && store && p.vendor_slug !== store.slug) return c.notFound();
   if (!p) return render(c, { title: 'Product not found', body: html`<div class="container">${emptyState('This product is unavailable', 'It may have been removed or is no longer for sale.', { href: '/search', label: 'Browse products' })}</div>` }, 404);
@@ -410,7 +419,7 @@ export async function productPage(c: C, idParam: string | undefined, store?: { s
   void user; void minPrice;
   return render(c, {
     title: p.title, body, description: String(p.description || p.title).slice(0, 160), bodyClass: 'has-sticky-buy',
-    ...(store ? { chrome: 'store' as const, store: { slug: store.slug, name: p.company_name, logo: p.logo_key ? imgUrl(p.logo_key) : null }, head: raw('<link rel="stylesheet" href="/css/store.css">'), scripts: ['/js/seller.js'], canonical: undefined } : {}),
+    ...(store ? { chrome: 'store' as const, themeColor: customAccent({ theme_color: p.vtheme } as any) ?? undefined, store: { slug: store.slug, name: p.company_name, logo: p.logo_key ? imgUrl(p.logo_key) : null }, head: raw('<link rel="stylesheet" href="/css/store.css">'), scripts: ['/js/seller.js'], canonical: undefined } : {}),
   });
 }
 app.get('/p/:id/:slug?', (c) => productPage(c, c.req.param('id')));
@@ -457,21 +466,41 @@ app.get('/compare', async (c) => {
 /* ------------------------------------------------------------------- API */
 const suggestH = async (c: C) => {
   const q = (c.req.query('q') || '').trim().slice(0, 60);
-  if (q.length < 2) return c.json({ suggestions: [] });
-  const l = like(q), db = c.env.DB;
-  const [pr, su, ca] = await Promise.all([
-    db.prepare(`SELECT p.id, p.title, p.slug, (SELECT r2_key FROM product_images i WHERE i.product_id=p.id ORDER BY i.sort, i.id LIMIT 1) AS k FROM products p JOIN vendors v ON v.id=p.vendor_id WHERE ${PRODUCT_VISIBLE} AND p.title LIKE ? ESCAPE '\\' ORDER BY p.sold_count DESC LIMIT 6`).bind(l).all<any>(),
-    db.prepare(`SELECT slug, company_name FROM vendors WHERE status='active' AND approval_status='approved' AND company_name LIKE ? ESCAPE '\\' ORDER BY verified DESC LIMIT 3`).bind(l).all<any>(),
-    db.prepare(`SELECT slug, name FROM categories WHERE name LIKE ? ESCAPE '\\' LIMIT 3`).bind(l).all<any>(),
+  const store = (c.req.query('store') || '').toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 60);
+  const words = queryWords(q);
+  if (!words.length || (!store && q.length < 2)) return c.json({ suggestions: [] });
+  const db = c.env.DB, l = like(q);
+  // products: any word matches, all-words and title matches first; typo slack when nothing matches
+  const products = async (m: TextMatch) => (await db.prepare(`SELECT p.id, p.title, p.slug, p.base_price, (SELECT r2_key FROM product_images i WHERE i.product_id=p.id ORDER BY i.sort, i.id LIMIT 1) AS k
+    FROM products p JOIN vendors v ON v.id=p.vendor_id WHERE ${PRODUCT_VISIBLE} ${store ? 'AND v.slug=?' : ''} AND ${m.where}
+    ORDER BY ${m.score} DESC, p.sold_count DESC LIMIT 8`).bind(...(store ? [store] : []), ...m.params, ...m.scoreParams).all<any>()).results;
+  const multi = words.length > 1;
+  const [pr0, all, su, ca] = await Promise.all([
+    products(textMatch(words, 1)),
+    multi ? products(textMatch(words, 0)) : Promise.resolve([] as any[]),
+    store ? Promise.resolve([]) : db.prepare(`SELECT slug, company_name FROM vendors WHERE status='active' AND approval_status='approved' AND company_name LIKE ? ESCAPE '\\' ORDER BY verified DESC LIMIT 3`).bind(l).all<any>().then((r) => r.results),
+    store ? Promise.resolve([]) : db.prepare(`SELECT slug, name FROM categories WHERE ${words.map(() => `name LIKE ? ESCAPE '\\'`).join(' OR ')} LIMIT 3`).bind(...words.map(like)).all<any>().then((r) => r.results),
   ]);
+  // order: every word matches > any word matches > close spellings ("wach" -> watch).
+  // When the words don't all match as typed (likely a typo), close spellings go first ("smrt watch" -> smart watch).
+  let prT: any[] = [];
+  const allFound = !multi || all.length > 0;
+  if (pr0.length < 8 || !allFound) {
+    const vid = store ? (await db.prepare(`SELECT id FROM vendors WHERE slug=?`).bind(store).first<{ id: number }>())?.id : undefined;
+    const t = store && !vid ? null : await typoMatch(db, words, vid);
+    if (t) prT = await products(t);
+  }
+  const seen = new Set<number>(), pr: any[] = [];
+  for (const x of allFound ? [...all, ...pr0, ...prT] : [...prT, ...pr0]) if (!seen.has(x.id) && pr.length < 8) { seen.add(x.id); pr.push(x); }
+  const base = store ? '/' + store : '';
   const suggestions = [
-    { text: q, type: 'search', href: '/search?q=' + encodeURIComponent(q) },
-    ...ca.results.map((x: any) => ({ text: x.name, type: 'category', href: '/c/' + x.slug })),
-    ...pr.results.map((x: any) => ({ text: x.title, type: 'product', href: productUrl(x), image: x.k ? imgUrl(x.k) : undefined })),
-    ...su.results.map((x: any) => ({ text: x.company_name, type: 'supplier', href: '/' + x.slug })),
+    { text: q, type: 'search', href: (store ? base + '/products' : '/search') + '?q=' + encodeURIComponent(q) },
+    ...ca.map((x: any) => ({ text: x.name, type: 'category', href: '/c/' + x.slug })),
+    ...pr.map((x: any) => ({ text: x.title, type: 'product', href: store ? `${base}/product/${x.id}` : productUrl(x), image: x.k ? imgUrl(x.k) : undefined, price: usd(x.base_price) })),
+    ...su.map((x: any) => ({ text: x.company_name, type: 'supplier', href: '/' + x.slug + '/' })),
   ];
-  c.header('Cache-Control', 'public, max-age=30');
-  return c.json({ suggestions });
+  c.header('Cache-Control', 'public, max-age=60');
+  return c.json({ suggestions, words, similar: (!pr0.length || !allFound) && pr.length > 0 });
 };
 app.get('/api/suggest', suggestH);
 app.get('/suggest.json', suggestH); // alias (a catch-all /api/* 404 may shadow /api/suggest)

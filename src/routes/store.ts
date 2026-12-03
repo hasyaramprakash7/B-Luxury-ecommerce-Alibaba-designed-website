@@ -11,9 +11,10 @@ import { cartPage } from '../views/buyer/cart';
 import { cartGroupsFor } from './buyer';
 import { productPage } from './market';
 import { getRoot } from '../lib/root';
+import { searchWords, bestMatch, type TextMatch } from '../lib/search';
 import { letterIconPng } from '../lib/lettericon';
 import { skinLinks, skinPath, authArt, authBrand } from '../lib/storeskin';
-import { storeBar, storeFooter } from '../views/layout';
+import { storeBar, storeFooter, vendorPalette } from '../views/layout';
 import {
   accent, customAccent,
   shell, homePage, productsPage, profilePage, customPage, contactPage, reviewsPage, unavailablePage,
@@ -109,11 +110,16 @@ async function listProducts(c: C, categorySlug?: string) {
     category = await db.prepare('SELECT slug, name FROM categories WHERE slug=?').bind(slug).first<{ slug: string; name: string }>();
     if (category) { extra += ` AND p.category_id IN (SELECT id FROM categories WHERE slug=? OR parent_id=(SELECT id FROM categories WHERE slug=?))`; binds.push(slug, slug); }
   }
-  if (q) { extra += ` AND (p.title LIKE ? ESCAPE '\\' OR p.description LIKE ? ESCAPE '\\')`; const l = '%' + q.replace(/[\\%_]/g, (m) => '\\' + m) + '%'; binds.push(l, l); }
+  const countWith = async (m?: TextMatch) => (await db.prepare(`SELECT COUNT(*) n FROM products p JOIN vendors v ON v.id=p.vendor_id WHERE p.vendor_id=? AND p.status='active' AND v.status='active' AND ${APPROVED(c)} ${extra}${m ? ' AND ' + m.where : ''}`)
+    .bind(...binds, ...(m ? m.params : [])).first<{ n: number }>())?.n ?? 0;
+  // word search: every word first, then any word, then typo slack, so similar products show instead of nothing
+  let words = searchWords(q); if (q && !words.length) words = [q.toLowerCase().slice(0, 30)];
+  const best = words.length ? await bestMatch(db, words, countWith, x.v.id) : { match: undefined, total: await countWith() };
+  const m = best.match, total = best.total;
   const order = { popular: 'p.sold_count DESC, p.id DESC', new: 'p.id DESC', price_asc: 'p.base_price ASC', price_desc: 'p.base_price DESC' }[sort];
-  const total = (await db.prepare(`SELECT COUNT(*) n FROM products p JOIN vendors v ON v.id=p.vendor_id WHERE p.vendor_id=? AND p.status='active' AND v.status='active' AND ${APPROVED(c)} ${extra}`).bind(...binds).first<{ n: number }>())?.n ?? 0;
-  const rows = (await db.prepare(SELECT(c, `${extra} ORDER BY ${order} LIMIT ? OFFSET ?`)).bind(...binds, PAGE, (pg - 1) * PAGE).all<ProductCardData>()).results;
-  return c.html(productsPage(x, { products: rows, total, page: pg, pages: Math.ceil(total / PAGE), q, sort, category }));
+  const rows = (await db.prepare(SELECT(c, `${extra}${m ? ' AND ' + m.where : ''} ORDER BY ${m && sort === 'popular' ? m.score + ' DESC, ' : ''}${order} LIMIT ? OFFSET ?`))
+    .bind(...binds, ...(m ? m.params : []), ...(m && sort === 'popular' ? m.scoreParams : []), PAGE, (pg - 1) * PAGE).all<ProductCardData>()).results;
+  return c.html(productsPage(x, { products: rows, total, page: pg, pages: Math.ceil(total / PAGE), q, sort, category, similar: !!m && m.level > 0 && total > 0 }));
 }
 app.get('/:slug/products', async (c) => { if (!CTX.get(c.req.raw)) return c.notFound(); return (await listProducts(c)) ?? c.notFound(); });
 app.get('/:slug/products/:categorySlug', async (c) => { if (!CTX.get(c.req.raw)) return c.notFound(); return (await listProducts(c, c.req.param('categorySlug').toLowerCase().slice(0, 60))) ?? c.notFound(); });
@@ -229,7 +235,7 @@ app.all('/:slug/x/*', async (c) => {
     .replace(/<link rel="icon"[^>]*>/, `<link rel="icon" href="${esc(icon)}">`).replace(/<link rel="apple-touch-icon"[^>]*>/, `<link rel="apple-touch-icon" href="${esc(icon)}">`)
     .replace(/<title>([^<]*)<\/title>/, (_m, t) => `<title>${String(t).replace(/\s*[|—-]\s*B Luxury\s*$/, '')}</title>`)
     .replace(/data-app="[a-z]+"/, `data-app="store" data-store="${esc(slug)}" data-store-name="${esc(v.company_name)}"`)
-    .replace('</head>', `${customAccent(v) ? `<style>:root,:root[data-theme=dark]{--brand:${customAccent(v)};--brand-600:${customAccent(v)};--brand-d:${customAccent(v)};--bar:linear-gradient(135deg,color-mix(in srgb,${customAccent(v)} 72%,#000) 0%,${customAccent(v)} 100%)}</style>` : ''}</head>`);
+    .replace('</head>', `${customAccent(v) ? vendorPalette(customAccent(v)!) : ''}</head>`);
   if (h.includes('auth-split')) {
     h = h.replace(/<aside class="auth-art"[\s\S]*?<\/aside>/, () => authArt(store)).replace(/<a class="auth-brand"[\s\S]*?<\/a>/, () => authBrand(store));
     const alt = target === '/signup'

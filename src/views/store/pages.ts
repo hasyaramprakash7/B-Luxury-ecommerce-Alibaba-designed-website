@@ -145,7 +145,7 @@ export function homePage(c: Ctx, featured: ProductCardData[], newest: ProductCar
   return shell(c, { tab: 'home', title: v.company_name, body });
 }
 
-export function productsPage(c: Ctx, o: { products: ProductCardData[]; total: number; page: number; pages: number; q: string; sort: string; category?: { slug: string; name: string } | null }): string {
+export function productsPage(c: Ctx, o: { products: ProductCardData[]; total: number; page: number; pages: number; q: string; sort: string; category?: { slug: string; name: string } | null; similar?: boolean }): string {
   const v = c.v, b = '/' + v.slug;
   const base = b + '/products' + (o.category ? '/' + o.category.slug : '');
   const link = (p: number) => { const u = new URLSearchParams(); if (o.q) u.set('q', o.q); if (o.sort && o.sort !== 'popular') u.set('sort', o.sort); if (p > 1) u.set('page', String(p)); const s = u.toString(); return base + (s ? '?' + s : ''); };
@@ -160,7 +160,7 @@ export function productsPage(c: Ctx, o: { products: ProductCardData[]; total: nu
   <nav class="st-crumb" aria-label="Breadcrumb"><a href="${b}">Home</a> › <a href="${b}/products">Products</a>${o.category ? html` › <span>${o.category.name}</span>` : ''}</nav>
   <div class="st-cols">${sidebar(c, o.category?.slug ?? '')}
     <div class="st-content">
-      <div class="st-toolbar"><h2>${o.category ? o.category.name : 'All products'} <small>${o.total} item${o.total === 1 ? '' : 's'}${o.q ? html` for “${o.q}”` : ''}</small></h2>
+      <div class="st-toolbar"><h2>${o.category ? o.category.name : 'All products'} <small>${o.total} item${o.total === 1 ? '' : 's'}${o.q ? (o.similar ? html` similar to “${o.q}”` : html` for “${o.q}”`) : ''}</small></h2>
         <form method="get" action="${base}" class="st-sort"><input type="hidden" name="q" value="${o.q}"><label>Sort <select name="sort" onchange="this.form.submit()">${sorts.map(([k, l]) => html`<option value="${k}" ${o.sort === k ? raw('selected') : ''}>${l}</option>`)}</select></label><noscript><button class="btn btn-sm">Apply</button></noscript></form></div>
       ${o.products.length ? grid(o.products, c.v.slug) : html`<div class="st-empty">${icon('search')}<h3>No products found</h3><p>Try another keyword or <a href="${b}/products">browse all products</a>.</p></div>`}
       ${pg.length ? html`<nav class="st-pager" aria-label="Pagination">${pg}</nav>` : ''}

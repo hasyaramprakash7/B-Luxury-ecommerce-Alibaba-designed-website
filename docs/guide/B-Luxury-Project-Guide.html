@@ -401,6 +401,14 @@ body{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 </section>
 
 <section>
+<h2 style="margin-top:0">Search and vendor colours</h2>
+<ul>
+<li><b>Search as you type:</b> <code>market.js</code> asks <code>/suggest.json</code> about 90 ms after the last key. Answers are cached per query, and a newer keystroke cancels the older request. Matching words are shown in bold, with photo and price. In a vendor app the box sends <code>store=&lt;slug&gt;</code>, so only that store's products appear.</li>
+<li><b>Similar results:</b> <code>src/lib/search.ts</code> splits the query into words (small words dropped, plurals folded) and searches title, description, store name and category. The tiers are: every word, then any word (best matches first), then close spellings (one wrong, missing, extra or swapped letter, two for long words; checked in the Worker on a one-minute cached list of titles). "wacth", "lether bag" and "smrt watch" all find products. The results page then says "similar to" instead of "for".</li>
+<li><b>Vendor colours:</b> <code>vendorPalette()</code> in <code>layout.ts</code> swaps every B Luxury green and gold shade for the vendor's colour on every vendor page: top bar, search button, Add to cart, prices, price tiers, chips, Install button, in light and dark mode.</li>
+</ul>
+</section>
+<section>
 <h2>13. Images and storage clean-up</h2>
 <p>Images live in Cloudflare R2. Uploads get a new random name (<code>vendors/&lt;id&gt;/&lt;uuid&gt;.jpg</code>), so a new photo shows at once everywhere, with no stale cached copy. R2 is kept in step with the database (<code>src/lib/mediaclean.ts</code>):</p>
 <table>

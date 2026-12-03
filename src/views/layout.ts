@@ -32,6 +32,19 @@ export interface LayoutOpts {
 }
 
 /** Vendor app chrome (shared by native store pages and re-skinned shared pages). All links stay inside /<slug>/. */
+/** A vendor's colour replaces every B Luxury green and gold shade (bars, buttons, prices, chips, accents),
+ *  in light and dark mode. `brand` must already be a safe, readable #hex (customAccent). */
+export function vendorPalette(brand: string): string {
+  const m = (pct: number, w: string) => `color-mix(in srgb,${brand} ${pct}%,${w})`;
+  const shared = `--brand:${brand};--brand-600:${brand};--brand-d:${brand};--brand-400:${m(75, '#fff')};--gold:${brand};--accent:${brand};`
+    + `--gold-bright:${m(55, '#fff')};--gold-grad:linear-gradient(135deg,${m(80, '#fff')},${brand} 55%,${m(75, '#000')});`
+    + `--bar:linear-gradient(135deg,${m(72, '#000')} 0%,${brand} 100%)`;
+  const light = `${shared};--brand-700:${m(82, '#000')};--brand-900:${m(55, '#000')};--brand-100:${m(18, '#fff')};--brand-50:${m(8, '#fff')};--gold-deep:${m(80, '#000')};--gold-50:${m(8, '#fff')}`;
+  const dark = `${shared};--brand-700:${m(70, '#fff')};--brand-900:${m(55, '#000')};--brand-100:${m(28, '#04140f')};--brand-50:${m(16, '#04140f')};--gold-deep:${m(65, '#fff')};--gold-50:${m(16, '#04140f')}`;
+  return `<style>:root{${light}}:root[data-theme=dark]{${dark}}@media (prefers-color-scheme:dark){:root:not([data-theme=light]){${dark}}}`
+    + `.store-search button,.btn-gold,.btn-gold:hover,.sb-init{color:#fff}.btn-gold{box-shadow:0 2px 10px ${m(35, 'transparent')}}::selection{color:#fff}</style>`;
+}
+
 export function storeBar(o: LayoutOpts): string {
   const s = o.store!, b = '/' + s.slug, x = b + '/x', u = o.user;
   const mark = s.logo ? `<img src="${esc(s.logo)}" alt="" width="40" height="40">` : `<span class="sb-init">${esc((s.name || '?').charAt(0).toUpperCase())}</span>`;
@@ -39,7 +52,7 @@ export function storeBar(o: LayoutOpts): string {
   const next = encodeURIComponent(b);
   return `<div class="store-top"><div class="container store-top-in">
   <a class="store-brand" href="${esc(b)}" aria-label="${nm} home">${mark}<span>${nm}</span></a>
-  <form class="store-search" action="${esc(b)}/products" method="get" role="search"><input type="search" name="q" placeholder="Search ${nm}" aria-label="Search this store"><button type="submit" aria-label="Search">${icon('search')}</button></form>
+  <form class="store-search" action="${esc(b)}/products" method="get" role="search"><input type="search" name="q" value="${esc(o.q || '')}" placeholder="Search ${nm}" aria-label="Search this store" autocomplete="off" enterkeyhint="search" data-suggest data-suggest-store="${esc(s.slug)}"><button type="submit" aria-label="Search">${icon('search')}</button><div class="suggest" data-suggest-box role="listbox"></div></form>
   <div class="store-actions">
     <a class="btn btn-gold btn-sm get-app web-only" href="${esc(b)}" data-install hidden>${icon('install')}<span>Install app</span></a>
     <a class="hact keep" href="${esc(b)}/cart" aria-label="Cart">${icon('cart')}<span class="lbl">Cart</span><span class="count" data-cart-count hidden></span></a>
@@ -229,7 +242,7 @@ export function layout(o: LayoutOpts): string {
   }
   const scripts = ['/js/market.js', ...(o.scripts || [])];
   const tc = brand || (app === 'admin' ? '#012d24' : '#0a5c4c');
-  const brandCss = brand ? `<style>:root,:root[data-theme=dark]{--brand:${brand};--brand-600:${brand};--brand-d:${brand};--bar:linear-gradient(135deg,color-mix(in srgb,${brand} 72%,#000) 0%,${brand} 100%)}</style>` : '';
+  const brandCss = brand ? vendorPalette(brand) : '';
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <script>${THEME_BOOT}</script>

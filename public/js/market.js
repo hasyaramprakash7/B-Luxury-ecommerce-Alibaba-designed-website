@@ -95,24 +95,50 @@
   if (imgBtn && imgIn) { imgBtn.addEventListener('click', function () { imgIn.click(); }); imgIn.addEventListener('change', function () { if (imgIn.files.length) toast('Image search is coming soon. Try describing the product with AI Mode.'); imgIn.value = ''; }); }
 
   /* typeahead */
-  var sIn = $('[data-suggest]'), sBox = $('[data-suggest-box]'), sTimer = 0, sSel = -1, sSeq = 0;
+  // search as you type: answers are cached per query, a newer keystroke cancels the older request,
+  // matching words are highlighted, and inside a store only that store's products are suggested
+  var sIn = $('[data-suggest]'), sBox = $('[data-suggest-box]'), sTimer = 0, sSel = -1, sSeq = 0, sCache = {}, sCtl = null;
   if (sIn && sBox) {
+    var sStore = sIn.getAttribute('data-suggest-store') || '';
     var close = function () { sBox.classList.remove('open'); sSel = -1; };
+    var mark = function (text, words) {
+      text = String(text); if (!words || !words.length) return esc(text);
+      // split the raw text on the words, then escape every piece (never mark inside escaped entities)
+      var re = new RegExp('(' + words.map(function (w) { return String(w).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }).join('|') + ')', 'gi');
+      return text.split(re).map(function (part, i) { return i % 2 ? '<b>' + esc(part) + '</b>' : esc(part); }).join('');
+    };
+    var show = function (j) {
+      var items = j.suggestions || j.items || [];
+      if (items.length < 2) return close();
+      sBox.innerHTML = items.map(function (s, i) {
+        var label = s.text || s.title || s;
+        var href = s.href || '/search?q=' + encodeURIComponent(label);
+        var kind = s.type === 'search' ? (j.similar ? 'similar' : 'search') : (s.price || s.type || '');
+        return '<a href="' + esc(href) + '" role="option">' + (s.image ? '<img src="' + esc(s.image) + '" alt="" loading="lazy">' : (i === 0 ? '<span class="s-ico" aria-hidden="true">&#x2315;</span>' : '')) + '<span class="s-txt">' + (i === 0 ? esc(label) : mark(label, j.words)) + '</span><span class="s-kind">' + esc(kind) + '</span></a>';
+      }).join('');
+      sSel = -1; sBox.classList.add('open');
+    };
+    var lookup = function () {
+      var q = sIn.value.trim().replace(/\s+/g, ' ');
+      if (q.length < (sStore ? 1 : 2)) return close();
+      var key = q.toLowerCase();
+      if (sCache[key]) return show(sCache[key]);
+      var seq = ++sSeq;
+      if (sCtl) try { sCtl.abort(); } catch (e) { /* old browser */ }
+      sCtl = 'AbortController' in window ? new AbortController() : null;
+      fetch('/suggest.json?q=' + encodeURIComponent(q) + (sStore ? '&store=' + encodeURIComponent(sStore) : ''), sCtl ? { signal: sCtl.signal } : {})
+        .then(function (r) { return r.json(); })
+        .then(function (j) { sCache[key] = j; if (seq === sSeq) show(j); })
+        .catch(function (e) { if (!e || e.name !== 'AbortError') close(); });
+    };
     sIn.addEventListener('input', function () {
-      clearTimeout(sTimer); var q = sIn.value.trim(); if (q.length < 2) return close();
-      sTimer = setTimeout(function () {
-        var seq = ++sSeq;
-        fetch('/suggest.json?q=' + encodeURIComponent(q)).then(function (r) { return r.json(); }).then(function (j) {
-          if (seq !== sSeq) return; var items = j.suggestions || j.items || [];
-          if (!items.length) return close();
-          sBox.innerHTML = items.map(function (s) {
-            var href = s.href || (s.type === 'product' && s.id ? '/p/' + s.id : s.type === 'supplier' && s.slug ? '/' + s.slug : '/search?q=' + encodeURIComponent(s.text || s.title || s));
-            return '<a href="' + esc(href) + '">' + (s.image ? '<img src="' + esc(s.image) + '" alt="">' : '') + '<span>' + esc(s.text || s.title || s) + '</span><span class="s-kind">' + esc(s.type || '') + '</span></a>';
-          }).join('');
-          sBox.classList.add('open');
-        }).catch(close);
-      }, 180);
+      clearTimeout(sTimer);
+      var key = sIn.value.trim().replace(/\s+/g, ' ').toLowerCase();
+      if (sCache[key]) return lookup();
+      sTimer = setTimeout(lookup, 90);
     });
+    sIn.addEventListener('focus', function () { if (sIn.value.trim()) lookup(); });
+    sIn.addEventListener('keydown', function (e) { if (e.key === 'Escape') close(); });
     sIn.addEventListener('keydown', function (e) {
       var links = $$('a', sBox); if (!sBox.classList.contains('open') || !links.length) return;
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); sSel = (sSel + (e.key === 'ArrowDown' ? 1 : -1) + links.length) % links.length; links.forEach(function (a, i) { a.classList.toggle('sel', i === sSel); }); }
