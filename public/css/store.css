@@ -158,3 +158,9 @@
   .st-sort, .st-sort label, .st-sort select { width: 100%; }
 }
 @media (prefers-reduced-motion: reduce) { .st * { transition: none !important; animation-duration: .01ms !important; } }
+
+/* store home hero: business name, type and city/country in gold; "Shop all products" gold with dark text */
+.st .hero-eyebrow, .st .hero-banner h1 { color: #f1c56c; }
+.st .hero-eyebrow::before { background: #f1c56c; }
+.st .btn.st-shop { background: linear-gradient(135deg, #f1c56c, #b78d44 55%, #976f2e); border-color: #b78d44; color: #1a1205; font-weight: 700; box-shadow: 0 2px 10px rgba(183,141,68,.35); }
+.st .btn.st-shop:hover { filter: brightness(1.06); color: #1a1205; border-color: #f1c56c; }

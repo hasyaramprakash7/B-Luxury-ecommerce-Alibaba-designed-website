@@ -111,7 +111,7 @@ export function homePage(c: Ctx, featured: ProductCardData[], newest: ProductCar
       <h1>${v.tagline || v.company_name}</h1>
       ${v.description ? html`<p>${v.description.slice(0, 200)}${v.description.length > 200 ? '…' : ''}</p>` : ''}
       <form class="hero-search" action="${b}/products" method="get"><input type="search" name="q" placeholder="Search ${v.company_name}" aria-label="Search this store" enterkeyhint="search"><button type="submit">Search</button></form>
-      <div class="row"><a class="btn btn-primary btn-lg" href="${b}/products">Shop all products</a><a class="btn btn-outline btn-lg" href="${b}/x/messages/start?vendor=${v.id}">${icon('msg')} Chat now</a></div>
+      <div class="row"><a class="btn btn-lg st-shop" href="${b}/products">Shop all products</a><a class="btn btn-outline btn-lg" href="${b}/x/messages/start?vendor=${v.id}">${icon('msg')} Chat now</a></div>
       <div class="hero-pills">${v.trade_assurance ? html`<span>${icon('shield')} Escrow protected</span>` : ''}${v.verified ? html`<span>${icon('badge-check')} Verified supplier</span>` : ''}<span>${icon('truck')} Tracked delivery</span></div>
     </div>
     <aside class="hero-side">
