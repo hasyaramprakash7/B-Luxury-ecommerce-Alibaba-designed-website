@@ -1,5 +1,6 @@
 // A1 owns. Login / signup (buyer + seller) / logout + slug availability API.
 import { Hono } from 'hono';
+import { setCookie } from 'hono/cookie';
 import type { AppEnv, SessionUser } from '../types';
 import { html, raw, SafeHtml } from '../lib/html';
 import { RESERVED, slugify } from '../lib/reserved';
@@ -87,6 +88,29 @@ const G_SVG = raw('<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="
 const LI_SVG = raw('<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect width="24" height="24" rx="4" fill="#0A66C2"/><path fill="#fff" d="M7 9.5h2.6V18H7zM8.3 5.5a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3zM11.2 9.5h2.5v1.2c.4-.7 1.2-1.4 2.6-1.4 2.7 0 3.2 1.8 3.2 4.1V18h-2.6v-4c0-1 0-2.2-1.4-2.2s-1.6 1-1.6 2.1V18h-2.6z"/></svg>');
 const PK_SVG = raw('<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M12 11v3M8.5 8.6A5 5 0 0 1 17 12v1.5M7 12v2a5 5 0 0 0 1 3M12 4a8 8 0 0 0-8 8v1M20 12a8 8 0 0 0-3-6.2M16 17.5a8 8 0 0 0 1-2.5M12 17v3"/></svg>');
 
+/** The one-tap buttons (shared by sign-in and sign-up). Sign-up has no passkey button: a passkey is
+ *  offered right after the account is created ("Turn on fingerprint / Face ID"). */
+function methods(c: any, next: string | null | undefined, mode: 'login' | 'signup'): SafeHtml {
+  const on = providers(c.env);
+  const nq = next ? '?next=' + encodeURIComponent(next) : '';
+  const verb = mode === 'signup' ? 'Sign up' : 'Continue';
+  return html`<div class="auth-methods" data-auth data-next="${next || ''}">
+      ${mode === 'login' ? html`<button type="button" class="btn btn-lg btn-block auth-m auth-passkey" data-passkey-login hidden>${PK_SVG}<span>Sign in with fingerprint / Face ID</span></button>` : ''}
+      ${on.whatsapp ? html`<button type="button" class="btn btn-lg btn-block auth-m auth-wa" data-wa-start>${WA_SVG}<span>${verb} with WhatsApp</span></button>
+      <div class="auth-wa-box" data-wa-box hidden aria-live="polite">
+        <p class="small">Send this code from your WhatsApp. It is already typed in for you:</p>
+        <p class="auth-wa-code" data-wa-code></p>
+        <a class="btn btn-lg btn-block auth-m auth-wa" data-wa-open href="#" target="_blank" rel="noopener">${WA_SVG}<span>Open WhatsApp and send</span></a>
+        <p class="small muted" data-wa-status>Waiting for your message...</p>
+        <button type="button" class="btn btn-sm" data-wa-cancel>Cancel</button>
+      </div>` : ''}
+      ${on.google ? html`<a class="btn btn-lg btn-block auth-m auth-google" data-auth-link href="/auth/google${nq}">${G_SVG}<span>${verb} with Google</span></a>` : ''}
+      ${on.linkedin ? html`<a class="btn btn-lg btn-block auth-m auth-linkedin" data-auth-link href="/auth/linkedin${nq}">${LI_SVG}<span>${verb} with LinkedIn</span></a>` : ''}
+      ${mode === 'signup' ? html`<p class="small muted auth-pk-note" data-pk-note>${PK_SVG}<span>Right after your account is created you can turn on <b>fingerprint / Face ID</b>, so next time you sign in with one touch.</span></p>` : ''}
+      <p class="small muted auth-err" data-auth-err role="alert" hidden></p>
+    </div>`;
+}
+
 /** Sign-in page: passkey, WhatsApp, Google, LinkedIn, then password (staff / existing accounts). */
 function renderLogin(c: any, o: { errors?: string[]; username?: string; next?: string | null; msg?: string } = {}): string {
   const on = providers(c.env);
@@ -99,20 +123,7 @@ function renderLogin(c: any, o: { errors?: string[]; username?: string; next?: s
     <p class="auth-sub">Sign in or create your account in one tap. No password needed.</p>
     ${o.msg ? html`<div class="alert" role="status">${o.msg}</div>` : ''}
     ${errorBox(o.errors || [])}
-    <div class="auth-methods" data-auth data-next="${o.next || ''}">
-      <button type="button" class="btn btn-lg btn-block auth-m auth-passkey" data-passkey-login hidden>${PK_SVG}<span>Sign in with fingerprint / Face ID</span></button>
-      ${on.whatsapp ? html`<button type="button" class="btn btn-lg btn-block auth-m auth-wa" data-wa-start>${WA_SVG}<span>Continue with WhatsApp</span></button>
-      <div class="auth-wa-box" data-wa-box hidden aria-live="polite">
-        <p class="small">Send this code from your WhatsApp. It is already typed in for you:</p>
-        <p class="auth-wa-code" data-wa-code></p>
-        <a class="btn btn-lg btn-block auth-m auth-wa" data-wa-open href="#" target="_blank" rel="noopener">${WA_SVG}<span>Open WhatsApp and send</span></a>
-        <p class="small muted" data-wa-status>Waiting for your message...</p>
-        <button type="button" class="btn btn-sm" data-wa-cancel>Cancel</button>
-      </div>` : ''}
-      ${on.google ? html`<a class="btn btn-lg btn-block auth-m auth-google" data-auth-link href="/auth/google${nq}">${G_SVG}<span>Continue with Google</span></a>` : ''}
-      ${on.linkedin ? html`<a class="btn btn-lg btn-block auth-m auth-linkedin" data-auth-link href="/auth/linkedin${nq}">${LI_SVG}<span>Continue with LinkedIn</span></a>` : ''}
-      <p class="small muted auth-err" data-auth-err role="alert" hidden></p>
-    </div>
+    ${methods(c, o.next, 'login')}
     <details class="auth-pw" ${pwOpen ? raw('open') : ''}>
       <summary>Sign in with password (Staff / Existing)</summary>
       <form method="post" action="/login" novalidate>
@@ -132,11 +143,16 @@ interface SignupForm { as: 'buyer' | 'seller'; company: string; email: string; u
 
 function renderSignup(c: any, f: SignupForm, errors: string[] = [], status = 200) {
   const seller = f.as === 'seller';
+  // buyers: one-tap buttons first, the email + password form folded underneath (open when nothing else is set up)
+  const oneTap = !seller;
+  const on = providers(c.env), pwOpen = errors.length > 0 || !(on.whatsapp || on.google || on.linkedin);
   const body = html`${authShell(html`
     <a class="auth-brand" href="/"><img src="/img/logo-bluxury.png" alt="" width="44" height="44"><span><b>B</b> Luxury</span></a>
     <h1>${seller ? 'Open your store' : 'Create your account'}</h1>
     <p class="auth-sub">${seller ? 'Create your business account. Our team reviews every new business before its public storefront goes live; you can set up your profile and products while you wait.' : 'Source products, request quotes and chat with suppliers.'}</p>
     ${errorBox(errors)}
+    ${oneTap ? html`${methods(c, f.next, 'signup')}
+    <details class="auth-pw" ${pwOpen ? raw('open') : ''}><summary>Sign up with email and password</summary>` : ''}
     <form method="post" action="/signup" novalidate id="signup-form">
       <input type="hidden" name="_csrf" value="${c.get('csrf')}">
       <input type="hidden" name="as" value="${f.as}">
@@ -157,7 +173,7 @@ function renderSignup(c: any, f: SignupForm, errors: string[] = [], status = 200
         </select>
       </div>
       <button class="btn btn-primary btn-lg btn-block auth-btn" type="submit">${seller ? 'Create my store' : 'Create account'}</button>
-    </form>
+    </form>${oneTap ? raw('</details>') : ''}
     <p class="auth-alt">Already have an account? <a href="/login">Sign in</a>.
       ${seller ? html`Just buying? <a href="/signup">Create a buyer account</a>.` : html`Want to sell? <a href="/signup?as=seller">Open a store</a>.`}</p>
   `)}
@@ -327,6 +343,8 @@ app.post('/signup', async (c) => {
   try { await c.env.EVENTS.send({ type: 'user.signup', userId }); } catch { /* queue optional locally */ }
   await createSession(c, userId);
   try { await c.env.DB.prepare("UPDATE users SET last_login_at = datetime('now') WHERE id = ?").bind(userId).run(); } catch { /* ignore */ }
+  // offer "Turn on fingerprint / Face ID" on the first page after creating the account
+  setCookie(c, 'bl_pk_offer', '1', { path: '/', sameSite: 'Lax', secure: new URL(c.req.url).protocol === 'https:', maxAge: 600 });
   return c.redirect(role === 'vendor' ? '/seller?welcome=1' : (form.next || '/'), 303);
 });
 

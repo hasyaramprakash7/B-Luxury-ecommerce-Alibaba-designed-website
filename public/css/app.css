@@ -168,6 +168,7 @@ textarea.input{min-height:96px;resize:vertical}
 .auth-wa-box{border:1px dashed var(--gold);border-radius:var(--r);padding:14px;text-align:center;display:flex;flex-direction:column;gap:8px}
 .auth-wa-box[hidden]{display:none}
 .auth-wa-code{font:700 26px/1.2 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.08em;color:var(--gold-deep,#976f2e);margin:0}
+.auth-pk-note{display:flex;gap:8px;align-items:flex-start;margin:4px 0 0;color:var(--muted)}.auth-pk-note svg{flex:none;color:var(--gold)}
 .auth-err{color:var(--danger,#c0392b);margin:0}
 .auth-pw{margin-top:14px;border-top:1px solid var(--line);padding-top:12px}
 .auth-pw summary{cursor:pointer;font-size:13.5px;color:var(--muted);font-weight:600;list-style-position:inside}
