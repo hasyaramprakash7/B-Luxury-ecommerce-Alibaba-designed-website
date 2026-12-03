@@ -15,7 +15,7 @@ import { requireUser, csrfCheck, verifyCsrf } from '../lib/session';
 import { appsOrigin } from '../lib/appsurl';
 import {
   findOrCreate, linkGuestOrders, signIn, bindBrowser, boundBrowser, createHandoff, consumeHandoff,
-  mainOrigin, safeReturn, uname, NO_PASSWORD, linkIdentity, type Provider,
+  mainOrigin, isAppsHost, safeReturn, uname, NO_PASSWORD, linkIdentity, type Provider,
 } from '../lib/identity';
 
 type C = Context<AppEnv>;
@@ -196,6 +196,14 @@ function jwtPayload(jwt: string): any {
   return JSON.parse(new TextDecoder().decode(Uint8Array.from(s, (ch) => ch.charCodeAt(0))));
 }
 
+/** Where Google / LinkedIn send people back. A sign-in started in a vendor app returns to the vendor-app
+ *  address: on phones with the main B Luxury app installed, a link to the main address would open that app
+ *  instead of the vendor app. Everything else returns to the main address. */
+function callbackBase(url: string): string {
+  const u = new URL(url);
+  return isAppsHost(u.host) ? u.origin : mainOrigin(url);
+}
+
 async function startOAuth(c: C, p: Provider) {
   const env = c.env, on = providers(env);
   const back = loginPath(c.req.query('back'));
@@ -210,7 +218,7 @@ async function startOAuth(c: C, p: Provider) {
     if (!u || !timingSafeEqual(c.req.query('csrf') || '', c.var.csrf || '')) return c.redirect('/account?err=' + encodeURIComponent('Please try again.'), 302);
     st.link = u.id; st.next = '/account'; st.back = '/account';
   }
-  const redirect = mainOrigin(c.req.url) + `/auth/${p}/callback`;
+  const redirect = callbackBase(c.req.url) + `/auth/${p}/callback`;
   let url: string;
   if (p === 'google') {
     const k = await pkce();
@@ -233,7 +241,7 @@ async function startOAuth(c: C, p: Provider) {
 async function exchange(c: C, p: Provider, code: string, st: OAuthState):
   Promise<{ sub: string; email?: string; verified: boolean; name?: string } | { error: string }> {
   const env = c.env;
-  const redirect = mainOrigin(c.req.url) + `/auth/${p}/callback`;
+  const redirect = callbackBase(c.req.url) + `/auth/${p}/callback`;
   try {
     if (p === 'google') {
       const r = await fetch('https://oauth2.googleapis.com/token', {
