@@ -7,6 +7,7 @@ import type { AppEnv, AppEvent } from '../types';
 import { layout } from '../views/layout';
 import { requireUser, csrfCheck } from '../lib/session';
 import { hashPassword, verifyPassword, randomToken } from '../lib/auth';
+import { normalizePhone, NO_PASSWORD } from '../lib/identity';
 import { html, raw } from '../lib/html';
 import type { CartGroup } from '../do/pricing';
 import { SHIPPING, shippingCost } from '../views/buyer/shared';
@@ -67,6 +68,20 @@ async function notify(c: C, userId: number, kind: string, body: string, link: st
 
 /** CSRF for state-changing routes. Anonymous cart actions have no session token, so they are exempt (harmless + origin-checked by A1). */
 const softCsrf: MiddlewareHandler<AppEnv> = async (c, next) => (c.var.user ? csrfCheck(c, next) : next());
+
+/* ------------------------------------------------------------ guest orders */
+// Guests can buy without an account. Their orders belong to a hidden 'guest' user and carry a random
+// guest_token kept in this browser's HttpOnly cookie, so only this browser can see them. They move into a
+// real account only when the same phone number is verified through WhatsApp sign-in.
+const GUEST_COOKIE = 'bl_guest_orders';
+const guestToken = (c: C): string => { const t = getCookie(c, GUEST_COOKIE) ?? ''; return /^[\w-]{30,64}$/.test(t) ? t : ''; };
+/** Signed in, or a guest with orders in this browser; otherwise to sign-in. */
+const userOrGuest: MiddlewareHandler<AppEnv> = async (c, next) => (c.var.user || guestToken(c) ? next() : requireUser(c, next));
+/** "buyer_id = ?" for accounts, "guest_token = ?" for guests. */
+const owner = (c: C): { sql: string; v: number | string } => (c.var.user ? { sql: 'o.buyer_id = ?', v: c.var.user.id } : { sql: 'o.guest_token = ?', v: guestToken(c) });
+const guestNote = (c: C, waOn: boolean) => c.var.user ? '' : html`<div class="container"><div class="alert b-guest-save" role="note">
+  <b>Save your orders and get live alerts.</b> ${waOn ? html`<a class="btn btn-primary btn-sm" href="/login?wa=1&amp;next=${encodeURIComponent(c.req.path)}">Continue with WhatsApp</a> Use the same mobile number as on your order and your orders move into your account.` : html`<a class="btn btn-primary btn-sm" href="/signup?next=${encodeURIComponent(c.req.path)}">Create an account</a>`}
+</div></div>`;
 
 /* --------------------------------------------------------------------- cart */
 function cartStub(c: C, name: string) { return c.env.CART.get(c.env.CART.idFromName(name)); }
@@ -224,24 +239,40 @@ async function userCountry(c: C, uid: number) {
 }
 const invStub = (c: C, pid: number) => c.env.INVENTORY.get(c.env.INVENTORY.idFromName('p' + pid));
 
-app.get('/checkout', requireUser, async (c) => {
-  const user = c.var.user!;
+app.get('/checkout', async (c) => {
+  const user = c.var.user;
   const vid = int(c.req.query('vendor'), 1, 1e12);
   const groups = await pricedGroups(await getCart(c));
   const g = groups.find((x) => x.vendor.id === vid) ?? (groups.length === 1 && !vid ? groups[0] : undefined);
   if (!g) return c.redirect(withMsg('/cart', 'msg', 'Choose a supplier to check out with.'), 303);
+  if (!user) return page(c, 'Checkout', checkoutPage(g, [], c.var.csrf, '', c.req.query('err'), undefined, { guest: true, next: c.req.path + '?vendor=' + g.vendor.id }));
   return page(c, 'Checkout', checkoutPage(g, await userAddresses(c, user.id), c.var.csrf, await userCountry(c, user.id), c.req.query('err')));
 });
 
-app.post('/checkout', requireUser, csrfCheck, async (c) => {
-  const user = c.var.user!;
+/** The hidden guest user for this browser's guest token (created on the first guest order). */
+async function guestUser(c: C, token: string): Promise<number | null> {
+  const db = c.env.DB;
+  const had = await db.prepare(`SELECT o.buyer_id FROM orders o JOIN users u ON u.id = o.buyer_id WHERE o.guest_token = ? AND u.status = 'guest' LIMIT 1`).bind(token).first<{ buyer_id: number }>();
+  if (had) return had.buyer_id;
+  const salt = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16))));
+  const id = randomToken(12).toLowerCase().replace(/[^a-z0-9]/g, '');
+  const r = await db.prepare(`INSERT INTO users (email, username, password_hash, salt, role, status, full_name) VALUES (?, ?, ?, ?, 'buyer', 'guest', 'Guest') RETURNING id`)
+    .bind(`guest-${id}@guest.invalid`, `guest_${id}`, NO_PASSWORD, salt).first<{ id: number }>();
+  return r?.id ?? null;
+}
+
+app.post('/checkout', softCsrf, async (c) => {
+  const user = c.var.user;
   const f = await form(c);
   const vid = int(f.vendor_id, 1, 1e12);
   const stub = await getCart(c);
   const g = (await pricedGroups(stub)).find((x) => x.vendor.id === vid);
   if (!g || !stub) return c.redirect(withMsg('/cart', 'msg', 'Your cart changed. Please review it.'), 303);
-  const addrs = await userAddresses(c, user.id);
-  const rerender = async (error: string) => page(c, 'Checkout', checkoutPage(g, addrs, c.var.csrf, await userCountry(c, user.id), error, { address: f.address_id, method: f.shipping_method }), 400);
+  const addrs = user ? await userAddresses(c, user.id) : [];
+  const rerender = async (error: string) => page(c, 'Checkout', user
+    ? checkoutPage(g, addrs, c.var.csrf, await userCountry(c, user.id), error, { address: f.address_id, method: f.shipping_method })
+    : checkoutPage(g, [], c.var.csrf, '', error, { address: 'new', method: f.shipping_method }, { guest: true, next: '/checkout?vendor=' + g.vendor.id }), 400);
+  if (!user) f.address_id = 'new';
 
   if (!g.ok) return rerender('Some items need attention (minimum order or stock). Please update your cart.');
   const method = f.shipping_method;
@@ -252,7 +283,7 @@ app.post('/checkout', requireUser, csrfCheck, async (c) => {
     const pa = parseAddress(f, 'a_');
     if (!pa.ok) return rerender(pa.error);
     addr = pa.v;
-    if (f.a_save === '1') {
+    if (user && f.a_save === '1') {
       await c.env.DB.prepare('INSERT INTO addresses (user_id, full_name, phone, line1, line2, city, state, postal, country, is_default) VALUES (?,?,?,?,?,?,?,?,?,?)')
         .bind(user.id, addr.full_name, addr.phone, addr.line1, addr.line2, addr.city, addr.state, addr.postal, addr.country, addrs.length ? 0 : 1).run();
     }
@@ -266,9 +297,20 @@ app.post('/checkout', requireUser, csrfCheck, async (c) => {
   const shipping = shippingCost(method, g.units);
   const total = g.subtotal + shipping;
   const db = c.env.DB;
-  const order = await db.prepare(`INSERT INTO orders (buyer_id, vendor_id, status, payment_status, subtotal, shipping, total, shipping_address, shipping_method, note)
-      VALUES (?, ?, 'pending', 'unpaid', ?, ?, ?, ?, ?, ?) RETURNING id`)
-    .bind(user.id, g.vendor.id, g.subtotal, shipping, total, JSON.stringify(addr), method, text(f.note, 1000) || null).first<{ id: number }>();
+  // guests: phone in E.164 (used later to move the order into a WhatsApp-verified account)
+  let buyerId = user?.id ?? 0, gToken: string | null = null, gPhone: string | null = null;
+  if (!user) {
+    gPhone = normalizePhone(addr.phone ?? '', addr.country ?? '');
+    if (!gPhone) return rerender('Please enter your mobile number with country code (for example +91 98765 43210).');
+    gToken = guestToken(c) || randomToken(32);
+    const gid = await guestUser(c, gToken);
+    if (!gid) return rerender('Could not start a guest order. Please try again.');
+    buyerId = gid;
+  }
+  const order = await db.prepare(`INSERT INTO orders (buyer_id, vendor_id, status, payment_status, subtotal, shipping, total, shipping_address, shipping_method, note, guest_token, guest_phone)
+      VALUES (?, ?, 'pending', 'unpaid', ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`)
+    .bind(buyerId, g.vendor.id, g.subtotal, shipping, total, JSON.stringify(addr), method, text(f.note, 1000) || null, gToken, gPhone).first<{ id: number }>();
+  if (gToken) setCookie(c, GUEST_COOKIE, gToken, { path: '/', httpOnly: true, secure: new URL(c.req.url).protocol === 'https:', sameSite: 'Lax', maxAge: 60 * 60 * 24 * 90 });
   if (!order) return rerender('Could not create the order. Please try again.');
   const oid = order.id;
   await db.batch([
@@ -303,14 +345,14 @@ app.post('/checkout', requireUser, csrfCheck, async (c) => {
   await call(stub, '/clear', { product_ids: [...perProduct.keys()] });
   const vu = await db.prepare('SELECT user_id FROM vendors WHERE id = ?').bind(g.vendor.id).first<{ user_id: number }>();
   if (vu) await notify(c, vu.user_id, 'order', `New paid order #${oid} (${g.units} units)`, `/seller/orders`);
-  await notify(c, user.id, 'order', `Order #${oid} placed. Payment is held in escrow.`, `/orders/${oid}`);
+  if (user) await notify(c, user.id, 'order', `Order #${oid} placed. Payment is held in escrow.`, `/orders/${oid}`);
   await emit(c, { type: 'order.created', orderId: oid });
   return c.redirect(withMsg(`/orders/${oid}`, 'msg', 'Order placed. Your payment is held securely in escrow.'), 303);
 });
 
 /* ------------------------------------------------------------------- orders */
-app.get('/orders', requireUser, async (c) => {
-  const user = c.var.user!;
+app.get('/orders', userOrGuest, async (c) => {
+  const own = owner(c);
   const tab = ORDER_TABS.find((t) => t[0] === c.req.query('tab'))?.[0] ?? 'all';
   const statuses = ORDER_TABS.find((t) => t[0] === tab)![2];
   const db = c.env.DB;
@@ -318,35 +360,37 @@ app.get('/orders', requireUser, async (c) => {
   const shop = /^[a-z0-9][a-z0-9-]{0,60}$/.test(c.req.query('shop') ?? '') ? c.req.query('shop')! : '';
   const where = (statuses ? `AND o.status IN (${statuses.map(() => '?').join(',')})` : '') + (shop ? ' AND v.slug = ?' : '');
   const rows = (await db.prepare(`SELECT o.*, v.slug AS vendor_slug, v.company_name FROM orders o JOIN vendors v ON v.id = o.vendor_id
-      WHERE o.buyer_id = ? ${where} ORDER BY o.id DESC LIMIT 100`).bind(user.id, ...(statuses ?? []), ...(shop ? [shop] : [])).all<any>()).results;
+      WHERE ${own.sql} ${where} ORDER BY o.id DESC LIMIT 100`).bind(own.v, ...(statuses ?? []), ...(shop ? [shop] : [])).all<any>()).results;
   if (rows.length) {
     const ids = rows.map((r) => r.id);
     const items = (await db.prepare(`SELECT order_id, title, image_key FROM order_items WHERE order_id IN (${ids.map(() => '?').join(',')})`).bind(...ids).all<any>()).results;
     for (const r of rows) r.items = items.filter((i) => i.order_id === r.id);
   }
-  const cnt = (await db.prepare(`SELECT o.status AS status, COUNT(*) AS n FROM orders o JOIN vendors v ON v.id = o.vendor_id WHERE o.buyer_id = ? ${shop ? 'AND v.slug = ?' : ''} GROUP BY o.status`).bind(user.id, ...(shop ? [shop] : [])).all<{ status: string; n: number }>()).results;
+  const cnt = (await db.prepare(`SELECT o.status AS status, COUNT(*) AS n FROM orders o JOIN vendors v ON v.id = o.vendor_id WHERE ${own.sql} ${shop ? 'AND v.slug = ?' : ''} GROUP BY o.status`).bind(own.v, ...(shop ? [shop] : [])).all<{ status: string; n: number }>()).results;
   const counts: Record<string, number> = {};
   for (const [k, , st] of ORDER_TABS) counts[k] = cnt.filter((x) => !st || st.includes(x.status)).reduce((a, b) => a + b.n, 0);
-  return page(c, 'My orders', ordersPage(rows, tab, counts, c.req.query('msg')));
+  return page(c, 'My orders', html`${guestNote(c, !!c.env.WHATSAPP_LOGIN_NUMBER)}${ordersPage(rows, tab, counts, c.req.query('msg'))}`);
 });
 
 async function loadOrder(c: C, id: number) {
-  return c.env.DB.prepare(`SELECT o.*, v.slug AS vendor_slug, v.company_name, v.user_id AS vendor_user FROM orders o JOIN vendors v ON v.id = o.vendor_id WHERE o.id = ? AND o.buyer_id = ?`)
-    .bind(id, c.var.user!.id).first<any>();
+  const own = owner(c);
+  if (!own.v) return null;
+  return c.env.DB.prepare(`SELECT o.*, v.slug AS vendor_slug, v.company_name, v.user_id AS vendor_user FROM orders o JOIN vendors v ON v.id = o.vendor_id WHERE o.id = ? AND ${own.sql}`)
+    .bind(id, own.v).first<any>();
 }
 
-app.get('/orders/:id{[0-9]+}', requireUser, async (c) => {
+app.get('/orders/:id{[0-9]+}', userOrGuest, async (c) => {
   const id = Number(c.req.param('id'));
   const o = await loadOrder(c, id);
   if (!o) return notFound(c, 'Order');
   const db = c.env.DB;
   const items = (await db.prepare('SELECT * FROM order_items WHERE order_id = ?').bind(id).all<any>()).results;
   const events = (await db.prepare('SELECT * FROM order_events WHERE order_id = ? ORDER BY id').bind(id).all<any>()).results;
-  const rv = (await db.prepare('SELECT product_id FROM reviews WHERE user_id = ?').bind(c.var.user!.id).all<{ product_id: number }>()).results;
-  return page(c, 'Order #' + id, orderPage(o, items, events, new Set(rv.map((r) => r.product_id)), c.var.csrf, c.req.query('msg'), c.req.query('err')));
+  const rv = c.var.user ? (await db.prepare('SELECT product_id FROM reviews WHERE user_id = ?').bind(c.var.user.id).all<{ product_id: number }>()).results : [];
+  return page(c, 'Order #' + id, html`${guestNote(c, !!c.env.WHATSAPP_LOGIN_NUMBER)}${orderPage(o, items, events, new Set(rv.map((r) => r.product_id)), c.var.csrf, c.req.query('msg'), c.req.query('err'))}`);
 });
 
-app.post('/orders/:id{[0-9]+}/confirm', requireUser, csrfCheck, async (c) => {
+app.post('/orders/:id{[0-9]+}/confirm', userOrGuest, softCsrf, async (c) => {
   const id = Number(c.req.param('id'));
   const o = await loadOrder(c, id);
   if (!o) return notFound(c, 'Order');
@@ -362,7 +406,7 @@ app.post('/orders/:id{[0-9]+}/confirm', requireUser, csrfCheck, async (c) => {
   return c.redirect(withMsg(`/orders/${id}`, 'msg', 'Thank you! Payment released to the supplier. You can now leave a review.'), 303);
 });
 
-app.post('/orders/:id{[0-9]+}/refund', requireUser, csrfCheck, async (c) => {
+app.post('/orders/:id{[0-9]+}/refund', userOrGuest, softCsrf, async (c) => {
   const id = Number(c.req.param('id'));
   const o = await loadOrder(c, id);
   if (!o) return notFound(c, 'Order');
@@ -659,11 +703,17 @@ app.post('/rfq/:id{[0-9]+}/quotes/:qid{[0-9]+}/reject', requireUser, csrfCheck, 
 app.get('/account', requireUser, async (c) => {
   const uid = c.var.user!.id;
   const db = c.env.DB;
-  const u = await db.prepare('SELECT id, email, username, full_name, phone, country FROM users WHERE id = ?').bind(uid).first<any>();
+  const u = await db.prepare(`SELECT id, email, username, full_name, phone, country, verified_phone, password_hash = ? AS no_password FROM users WHERE id = ?`).bind(NO_PASSWORD, uid).first<any>();
+  const host = new URL(c.req.url).hostname;
+  const sec = {
+    passkeys: (await db.prepare('SELECT credential_id, name, device_type, rp_id, created_at, last_used_at FROM user_passkeys WHERE user_id = ? ORDER BY created_at DESC').bind(uid).all<any>()).results,
+    ids: (await db.prepare('SELECT provider, email, created_at FROM auth_identities WHERE user_id = ? ORDER BY id').bind(uid).all<any>()).results,
+    host,
+  };
   const addrs = await userAddresses(c, uid);
   const editId = int(c.req.query('edit'), 1, 1e12);
   const notes = (await db.prepare('SELECT * FROM notifications WHERE user_id = ? ORDER BY id DESC LIMIT 30').bind(uid).all<any>()).results;
-  return page(c, 'My account', accountPage(u, addrs, notes, c.var.csrf, c.req.query('msg'), c.req.query('err'), editId ? addrs.find((a) => a.id === editId) ?? null : null));
+  return page(c, 'My account', accountPage(u, addrs, notes, c.var.csrf, c.req.query('msg'), c.req.query('err'), editId ? addrs.find((a) => a.id === editId) ?? null : null, sec));
 });
 
 app.post('/account/profile', requireUser, csrfCheck, async (c) => {
@@ -677,7 +727,8 @@ app.post('/account/profile', requireUser, csrfCheck, async (c) => {
 app.post('/account/password', requireUser, csrfCheck, async (c) => {
   const f = await form(c);
   const row = await c.env.DB.prepare('SELECT password_hash, salt FROM users WHERE id = ?').bind(c.var.user!.id).first<{ password_hash: string; salt: string }>();
-  if (!row || !(await verifyPassword(f.current ?? '', row.password_hash, row.salt))) return c.redirect(withMsg('/account', 'err', 'Current password is incorrect.'), 303);
+  // accounts made with WhatsApp / Google / LinkedIn have no password yet: they set one without a current one
+  if (!row || (row.password_hash !== NO_PASSWORD && !(await verifyPassword(f.current ?? '', row.password_hash, row.salt)))) return c.redirect(withMsg('/account', 'err', 'Current password is incorrect.'), 303);
   if ((f.next ?? '').length < 8 || f.next.length > 200) return c.redirect(withMsg('/account', 'err', 'New password must be at least 8 characters.'), 303);
   if (f.next !== f.confirm) return c.redirect(withMsg('/account', 'err', 'Passwords do not match.'), 303);
   const { hash, salt } = await hashPassword(f.next);

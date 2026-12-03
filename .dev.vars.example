@@ -1,0 +1,30 @@
+# Copy to .dev.vars for local development (.dev.vars is git-ignored). In production set each one with:
+#   npx wrangler secret put NAME
+# Every value is optional: a sign-in button only appears when its keys are set.
+
+# Web Push (VAPID)
+VAPID_PUBLIC_KEY=
+VAPID_PRIVATE_KEY=
+VAPID_SUBJECT=mailto:you@example.com
+
+# Google sign-in (Google Cloud console > APIs & Services > Credentials > OAuth client, type "Web application")
+# Authorised redirect URI: https://<main-host>/auth/google/callback
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=
+
+# LinkedIn sign-in (LinkedIn developer app with "Sign In with LinkedIn using OpenID Connect")
+# Redirect URL: https://<main-host>/auth/linkedin/callback
+LINKEDIN_CLIENT_ID=
+LINKEDIN_CLIENT_SECRET=
+
+# WhatsApp sign-in (Meta WhatsApp Cloud API). People SEND a code to this number; nothing is sent back.
+# Number in international format, digits only, e.g. 919876543210
+WHATSAPP_LOGIN_NUMBER=
+# Meta app > App settings > Basic > App secret (checks the webhook signature)
+WHATSAPP_APP_SECRET=
+# Any long random text; type the same value in Meta > WhatsApp > Configuration > Webhook > Verify token
+# Callback URL: https://<main-host>/api/webhooks/whatsapp-auth  (subscribe to the "messages" field)
+WHATSAPP_VERIFY_TOKEN=
+
+# Only once both sites share a custom domain, e.g. .bluxury.in (leave empty on *.workers.dev)
+COOKIE_DOMAIN=

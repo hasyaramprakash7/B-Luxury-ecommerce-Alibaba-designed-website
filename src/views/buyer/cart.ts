@@ -85,20 +85,25 @@ export function addressFields(a: Partial<AddressRow> = {}, prefix = ''): SafeHtm
   </div>`;
 }
 
-export function checkoutPage(g: CartGroup, addresses: AddressRow[], csrf: string, shipTo: string, error?: string, selected?: { address?: string; method?: string }): SafeHtml {
+export function checkoutPage(g: CartGroup, addresses: AddressRow[], csrf: string, shipTo: string, error?: string, selected?: { address?: string; method?: string },
+  guest?: { guest: true; next: string }): SafeHtml {
   const method = selected?.method && SHIPPING[selected.method] ? selected.method : 'standard';
-  const addrSel = selected?.address ?? String(addresses.find((a) => a.is_default)?.id ?? addresses[0]?.id ?? 'new');
+  const addrSel = guest ? 'new' : selected?.address ?? String(addresses.find((a) => a.is_default)?.id ?? addresses[0]?.id ?? 'new');
   return html`<div class="container b-page b-has-bar"><h1>Checkout</h1>
     ${error ? html`<div class="alert alert-err" role="alert">${error}</div>` : ''}
+    ${guest ? html`<div class="alert b-guest-co" role="note">Checking out as a guest. No account needed.
+      <a href="/login?next=${encodeURIComponent(guest.next)}">Sign in</a> to use your saved addresses.</div>` : ''}
     <form method="post" action="/checkout" class="b-checkout" data-checkout novalidate>
       ${csrfField(csrf)}<input type="hidden" name="vendor_id" value="${g.vendor.id}">
       <div class="b-checkout-main">
-        <section class="card card-pad"><h2>1. Shipping address</h2>
+        <section class="card card-pad"><h2>1. ${guest ? 'Your details and shipping address' : 'Shipping address'}</h2>
+          ${guest ? html`<input type="radio" name="address_id" value="new" checked hidden>
+          <p class="muted small">Use your mobile number with country code (for example +91 98765 43210). Sign in later with WhatsApp on this number to keep these orders in your account.</p>` : html`
           ${addresses.map((a) => html`<label class="b-radio"><input type="radio" name="address_id" value="${a.id}" ${addrSel === String(a.id) ? raw('checked') : ''}>
             <span>${addressLine(a)}${a.is_default ? html` <span class="badge">Default</span>` : ''}</span></label>`)}
-          <label class="b-radio"><input type="radio" name="address_id" value="new" ${addrSel === 'new' ? raw('checked') : ''}><span>Use a new address</span></label>
+          <label class="b-radio"><input type="radio" name="address_id" value="new" ${addrSel === 'new' ? raw('checked') : ''}><span>Use a new address</span></label>`}
           <div class="b-newaddr" data-newaddr>${addressFields({ country: shipTo || undefined }, 'a_')}
-            <label class="checkbox"><input type="checkbox" name="a_save" value="1" checked> Save to my address book</label></div>
+            ${guest ? '' : html`<label class="checkbox"><input type="checkbox" name="a_save" value="1" checked> Save to my address book</label>`}</div>
         </section>
         <section class="card card-pad"><h2>2. Shipping method</h2>
           ${Object.entries(SHIPPING).map(([k, m]) => html`<label class="b-radio"><input type="radio" name="shipping_method" value="${k}" data-cost="${shippingCost(k, g.units)}" ${method === k ? raw('checked') : ''}>

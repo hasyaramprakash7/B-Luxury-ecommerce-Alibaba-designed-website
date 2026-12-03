@@ -5,22 +5,45 @@ import type { AppEnv } from '../types';
 import { randomToken, timingSafeEqual } from './auth';
 
 export const SESSION_COOKIE = 'bl_session';
-export const SESSION_TTL = 60 * 60 * 24 * 30; // 30 days
+export const SESSION_TTL = 60 * 60 * 24 * 90; // 90 days, renewed while the account is used (see refreshSession)
+const REFRESH_AFTER = 24 * 3600 * 1000;       // renew at most once a day
 
-export interface SessionData { uid: number; csrf: string; created: number }
+export interface SessionData { uid: number; csrf: string; created: number; seen?: number }
 
 const isHttps = (c: Context<AppEnv>) => new URL(c.req.url).protocol === 'https:' || c.req.header('x-forwarded-proto') === 'https';
+
+/** COOKIE_DOMAIN (e.g. ".bluxury.in") is used only when this request's host is inside it. */
+function cookieDomain(c: Context<AppEnv>): string | undefined {
+  const d = (c.env.COOKIE_DOMAIN || '').trim().toLowerCase();
+  if (!d) return undefined;
+  const host = new URL(c.req.url).hostname.toLowerCase(), bare = d.replace(/^\./, '');
+  return host === bare || host.endsWith('.' + bare) ? d : undefined;
+}
+function setSessionCookie(c: Context<AppEnv>, token: string) {
+  setCookie(c, SESSION_COOKIE, token, {
+    path: '/', httpOnly: true, secure: isHttps(c), sameSite: 'Lax', maxAge: SESSION_TTL, domain: cookieDomain(c),
+  });
+}
 
 /** Creates a session for `userId`, sets the cookie, returns the csrf token. */
 export async function createSession(c: Context<AppEnv>, userId: number): Promise<string> {
   const token = randomToken(32);
-  const data: SessionData = { uid: userId, csrf: randomToken(24), created: Date.now() };
+  const data: SessionData = { uid: userId, csrf: randomToken(24), created: Date.now(), seen: Date.now() };
   await c.env.KV.put('sess:' + token, JSON.stringify(data), { expirationTtl: SESSION_TTL });
-  setCookie(c, SESSION_COOKIE, token, {
-    path: '/', httpOnly: true, secure: isHttps(c), sameSite: 'Lax', maxAge: SESSION_TTL,
-  });
+  setSessionCookie(c, token);
   c.set('csrf', data.csrf);
   return data.csrf;
+}
+
+/** Rolling sessions: an active visit pushes the 90-day expiry forward (at most once a day). */
+export async function refreshSession(c: Context<AppEnv>, s: SessionData): Promise<void> {
+  if (Date.now() - (s.seen ?? s.created) < REFRESH_AFTER) return;
+  const token = getCookie(c, SESSION_COOKIE);
+  if (!token) return;
+  const next: SessionData = { ...s, seen: Date.now() };
+  const put = c.env.KV.put('sess:' + token, JSON.stringify(next), { expirationTtl: SESSION_TTL });
+  try { c.executionCtx.waitUntil(put); } catch { await put; }
+  setSessionCookie(c, token);
 }
 
 export async function loadSession(c: Context<AppEnv>): Promise<SessionData | null> {
@@ -35,6 +58,8 @@ export async function destroySession(c: Context<AppEnv>): Promise<void> {
   const token = getCookie(c, SESSION_COOKIE);
   if (token) await c.env.KV.delete('sess:' + token);
   deleteCookie(c, SESSION_COOKIE, { path: '/', secure: isHttps(c) });
+  const domain = cookieDomain(c);
+  if (domain) deleteCookie(c, SESSION_COOKIE, { path: '/', secure: isHttps(c), domain });
 }
 
 const wantsJson = (c: Context<AppEnv>) =>

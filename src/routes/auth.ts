@@ -7,6 +7,7 @@ import { hashPassword, verifyPassword } from '../lib/auth';
 import { createSession, destroySession, verifyCsrf } from '../lib/session';
 import { notifySupers } from '../lib/approval';
 import { layout } from '../views/layout';
+import { providers } from './signin';
 
 const app = new Hono<AppEnv>();
 
@@ -81,20 +82,48 @@ function errorBox(errors: string[]): SafeHtml | '' {
   return html`<div class="alert alert-error" role="alert"><ul>${errors.map((e) => html`<li>${e}</li>`)}</ul></div>`;
 }
 
-function renderLogin(c: any, o: { errors?: string[]; username?: string; next?: string | null } = {}): string {
+const WA_SVG = raw('<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.8 11.9 11.9 0 0 0 4.6 4c1.7.7 2.4.8 3.2.7.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.2-1.2-.1-.1-.3-.2-.5-.3z"/></svg>');
+const G_SVG = raw('<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="#4285F4" d="M22.5 12.3c0-.8-.1-1.5-.2-2.2H12v4.2h5.9a5 5 0 0 1-2.2 3.3v2.7h3.5c2.1-1.9 3.3-4.7 3.3-8z"/><path fill="#34A853" d="M12 23c3 0 5.5-1 7.3-2.7l-3.5-2.7c-1 .7-2.3 1.1-3.8 1.1-2.9 0-5.4-2-6.3-4.7H2.1v2.8A11 11 0 0 0 12 23z"/><path fill="#FBBC05" d="M5.7 14c-.2-.7-.4-1.3-.4-2s.1-1.4.4-2V7.2H2.1a11 11 0 0 0 0 9.7L5.7 14z"/><path fill="#EA4335" d="M12 5.4c1.6 0 3.1.6 4.2 1.7l3.2-3.2A11 11 0 0 0 2.1 7.2L5.7 10c.9-2.7 3.4-4.6 6.3-4.6z"/></svg>');
+const LI_SVG = raw('<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect width="24" height="24" rx="4" fill="#0A66C2"/><path fill="#fff" d="M7 9.5h2.6V18H7zM8.3 5.5a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3zM11.2 9.5h2.5v1.2c.4-.7 1.2-1.4 2.6-1.4 2.7 0 3.2 1.8 3.2 4.1V18h-2.6v-4c0-1 0-2.2-1.4-2.2s-1.6 1-1.6 2.1V18h-2.6z"/></svg>');
+const PK_SVG = raw('<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M12 11v3M8.5 8.6A5 5 0 0 1 17 12v1.5M7 12v2a5 5 0 0 0 1 3M12 4a8 8 0 0 0-8 8v1M20 12a8 8 0 0 0-3-6.2M16 17.5a8 8 0 0 0 1-2.5M12 17v3"/></svg>');
+
+/** Sign-in page: passkey, WhatsApp, Google, LinkedIn, then password (staff / existing accounts). */
+function renderLogin(c: any, o: { errors?: string[]; username?: string; next?: string | null; msg?: string } = {}): string {
+  const on = providers(c.env);
+  const nq = o.next ? '?next=' + encodeURIComponent(o.next) : '';
+  const anyMethod = on.whatsapp || on.google || on.linkedin;
+  const pwOpen = !anyMethod || !!o.username;
   const body = authShell(html`
     <a class="auth-brand" href="/"><img src="/img/logo-bluxury.png" alt="" width="44" height="44"><span><b>B</b> Luxury</span></a>
-    <h1>Welcome back</h1>
-    <p class="auth-sub">Sign in to your B Luxury account to continue.</p>
+    <h1>Welcome</h1>
+    <p class="auth-sub">Sign in or create your account in one tap. No password needed.</p>
+    ${o.msg ? html`<div class="alert" role="status">${o.msg}</div>` : ''}
     ${errorBox(o.errors || [])}
-    <form method="post" action="/login" novalidate>
-      <input type="hidden" name="_csrf" value="${c.get('csrf')}">
-      ${o.next ? html`<input type="hidden" name="next" value="${o.next}">` : ''}
-      ${field('Email or username', 'username', { value: o.username, required: true, autocomplete: 'username', max: 120 })}
-      ${field('Password', 'password', { type: 'password', required: true, autocomplete: 'current-password', max: 200 })}
-      <button class="btn btn-primary btn-lg btn-block auth-btn" type="submit">Sign in</button>
-    </form>
-    <p class="auth-alt">New to B Luxury? <a href="/signup${o.next ? '?next=' + encodeURIComponent(o.next) : ''}">Create a buyer account</a> or <a href="/signup?as=seller">sell on B Luxury</a>. Staff? <a href="/admin/register">Request admin access</a>.</p>
+    <div class="auth-methods" data-auth data-next="${o.next || ''}">
+      <button type="button" class="btn btn-lg btn-block auth-m auth-passkey" data-passkey-login hidden>${PK_SVG}<span>Sign in with fingerprint / Face ID</span></button>
+      ${on.whatsapp ? html`<button type="button" class="btn btn-lg btn-block auth-m auth-wa" data-wa-start>${WA_SVG}<span>Continue with WhatsApp</span></button>
+      <div class="auth-wa-box" data-wa-box hidden aria-live="polite">
+        <p class="small">Send this code from your WhatsApp. It is already typed in for you:</p>
+        <p class="auth-wa-code" data-wa-code></p>
+        <a class="btn btn-lg btn-block auth-m auth-wa" data-wa-open href="#" target="_blank" rel="noopener">${WA_SVG}<span>Open WhatsApp and send</span></a>
+        <p class="small muted" data-wa-status>Waiting for your message...</p>
+        <button type="button" class="btn btn-sm" data-wa-cancel>Cancel</button>
+      </div>` : ''}
+      ${on.google ? html`<a class="btn btn-lg btn-block auth-m auth-google" data-auth-link href="/auth/google${nq}">${G_SVG}<span>Continue with Google</span></a>` : ''}
+      ${on.linkedin ? html`<a class="btn btn-lg btn-block auth-m auth-linkedin" data-auth-link href="/auth/linkedin${nq}">${LI_SVG}<span>Continue with LinkedIn</span></a>` : ''}
+      <p class="small muted auth-err" data-auth-err role="alert" hidden></p>
+    </div>
+    <details class="auth-pw" ${pwOpen ? raw('open') : ''}>
+      <summary>Sign in with password (Staff / Existing)</summary>
+      <form method="post" action="/login" novalidate>
+        <input type="hidden" name="_csrf" value="${c.get('csrf')}">
+        ${o.next ? html`<input type="hidden" name="next" value="${o.next}">` : ''}
+        ${field('Email or username', 'username', { value: o.username, required: true, autocomplete: 'username', max: 120 })}
+        ${field('Password', 'password', { type: 'password', required: true, autocomplete: 'current-password', max: 200 })}
+        <button class="btn btn-primary btn-lg btn-block auth-btn" type="submit">Sign in</button>
+      </form>
+    </details>
+    <p class="auth-alt">${anyMethod ? 'New here? The buttons above create your account. ' : html`New to B Luxury? <a href="/signup${nq}">Create a buyer account</a>. `}Selling? <a href="/signup?as=seller">Open a store</a>. Staff? <a href="/admin/register">Request admin access</a>.</p>
   `);
   return layout({ title: 'Sign in', body, user: c.get('user'), csrf: c.get('csrf'), chrome: 'bare' });
 }
@@ -181,7 +210,8 @@ app.get('/login', (c) => {
   const user = c.get('user');
   const next = safeNext(c.req.query('next'));
   if (user) return c.redirect(homeFor(user.role, next, !!user.is_super));
-  return c.html(renderLogin(c, { next }));
+  const q = (k: string) => (c.req.query(k) || '').slice(0, 300);
+  return c.html(renderLogin(c, { next, errors: q('err') ? [q('err')] : [], msg: q('msg') }));
 });
 
 app.post('/login', async (c) => {

@@ -18,7 +18,8 @@ const CSP = [
 
 export const securityHeaders: MiddlewareHandler<AppEnv> = async (c, next) => {
   const m = c.req.method;
-  if (m !== 'GET' && m !== 'HEAD' && m !== 'OPTIONS') {
+  // Meta's WhatsApp webhook is a server-to-server call checked by its HMAC signature instead.
+  if (m !== 'GET' && m !== 'HEAD' && m !== 'OPTIONS' && c.req.path !== '/api/webhooks/whatsapp-auth') {
     const url = new URL(c.req.url);
     const origin = c.req.header('origin');
     let ok = true;

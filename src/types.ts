@@ -12,6 +12,18 @@ export interface Env {
   VAPID_PUBLIC_KEY?: string;
   VAPID_PRIVATE_KEY?: string;
   VAPID_SUBJECT?: string;
+  /** Sign-in providers (all optional; a button only shows when its keys are set). */
+  GOOGLE_CLIENT_ID?: string;
+  GOOGLE_CLIENT_SECRET?: string;
+  LINKEDIN_CLIENT_ID?: string;
+  LINKEDIN_CLIENT_SECRET?: string;
+  /** WhatsApp number people message to sign in, digits with country code (e.g. 919876543210). */
+  WHATSAPP_LOGIN_NUMBER?: string;
+  /** Meta app secret (verifies webhook signatures) and the webhook verify token you chose in Meta. */
+  WHATSAPP_APP_SECRET?: string;
+  WHATSAPP_VERIFY_TOKEN?: string;
+  /** Optional shared cookie domain once a custom domain is used (e.g. ".bluxury.in"). */
+  COOKIE_DOMAIN?: string;
   INVENTORY: DurableObjectNamespace;
   EVENTS: Queue<AppEvent>;
   AI: Ai;

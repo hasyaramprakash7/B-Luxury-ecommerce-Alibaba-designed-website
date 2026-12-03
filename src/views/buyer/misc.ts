@@ -91,7 +91,11 @@ export function rfqDetailPage(r: any, quotes: any[], isOwner: boolean, csrf: str
     : html`<p class="muted">${quotes.length} supplier${quotes.length === 1 ? ' has' : 's have'} quoted so far. Suppliers can respond from their seller center.</p>`}</div>`;
 }
 
-export function accountPage(u: any, addrs: AddressRow[], notes: any[], csrf: string, msg?: string, err?: string, editing?: AddressRow | null): SafeHtml {
+const PROVIDER_NAME: Record<string, string> = { whatsapp: 'WhatsApp', google: 'Google', linkedin: 'LinkedIn' };
+
+export function accountPage(u: any, addrs: AddressRow[], notes: any[], csrf: string, msg?: string, err?: string, editing?: AddressRow | null,
+  sec?: { passkeys: any[]; ids: any[]; host: string }): SafeHtml {
+  const noPw = u.no_password === 1;
   return html`<div class="container b-page"><h1>My account</h1>${flash(msg)}${flash(err, 'err')}
     <div class="b-account-grid">
       <section class="card card-pad"><h2>Profile</h2>
@@ -102,14 +106,26 @@ export function accountPage(u: any, addrs: AddressRow[], notes: any[], csrf: str
           <label class="form-row"><span class="label">Country</span><select class="input" name="country"><option value="">Select...</option>${COUNTRIES.map((c) => html`<option ${u.country === c ? raw('selected') : ''}>${c}</option>`)}</select></label>
           <button class="btn btn-primary">Save profile</button></form>
       </section>
-      <section class="card card-pad"><h2>Change password</h2>
+      <section class="card card-pad"><h2>${noPw ? 'Set a password (optional)' : 'Change password'}</h2>
         <form method="post" action="/account/password" class="stack">${csrfField(csrf)}
-          <label class="form-row"><span class="label">Current password</span><input class="input" type="password" name="current" autocomplete="current-password" required></label>
+          ${noPw ? html`<p class="small muted">You sign in with WhatsApp, Google, LinkedIn or a passkey. A password is only needed if you also want to sign in with your username.</p>`
+          : html`<label class="form-row"><span class="label">Current password</span><input class="input" type="password" name="current" autocomplete="current-password" required></label>`}
           <label class="form-row"><span class="label">New password (min 8 characters)</span><input class="input" type="password" name="next" minlength="8" autocomplete="new-password" required></label>
           <label class="form-row"><span class="label">Confirm new password</span><input class="input" type="password" name="confirm" minlength="8" autocomplete="new-password" required></label>
           <button class="btn btn-primary">Update password</button></form>
       </section>
     </div>
+    ${sec ? html`<section class="card card-pad b-security"><h2>Sign-in and security</h2>
+      <p class="small muted">Ways you can sign in to this account.</p>
+      <ul class="b-list">
+        ${u.verified_phone ? html`<li><b>WhatsApp</b> <span class="muted">${u.verified_phone}</span> <span class="badge badge-ok">Verified</span></li>` : ''}
+        ${sec.ids.filter((i) => i.provider !== 'whatsapp').map((i) => html`<li><b>${PROVIDER_NAME[i.provider] ?? i.provider}</b> <span class="muted">${i.email ?? ''}</span></li>`)}
+        ${noPw ? '' : html`<li><b>Password</b> <span class="muted">@${u.username}</span></li>`}
+        ${sec.passkeys.map((p) => html`<li class="b-addr-row"><div class="grow"><b>Passkey</b> - ${p.name ?? 'Passkey'} <span class="muted small">(${p.rp_id === sec.host ? 'this address' : p.rp_id}; added ${String(p.created_at).slice(0, 10)}${p.last_used_at ? ', last used ' + String(p.last_used_at).slice(0, 10) : ''})</span></div>
+          <form method="post" action="/auth/passkey/${p.credential_id}/delete">${csrfField(csrf)}<button class="btn btn-sm btn-outline" type="submit">Remove</button></form></li>`)}
+      </ul>
+      <button class="btn btn-gold" type="button" data-passkey-add>Turn on fingerprint / Face ID on this device</button>
+    </section>` : ''}
     <section class="card card-pad"><h2>Addresses</h2>
       ${addrs.length ? html`<ul class="b-list">${addrs.map((a) => html`<li class="b-addr-row"><div class="grow">${addressLine(a)} ${a.is_default ? html`<span class="badge badge-ok">Default</span>` : ''}</div>
         <a class="btn btn-sm btn-outline" href="/account?edit=${a.id}#address-form">Edit</a>

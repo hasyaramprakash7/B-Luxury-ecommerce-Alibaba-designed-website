@@ -250,7 +250,7 @@ export function layout(o: LayoutOpts): string {
   const brandCss = brand ? vendorPalette(brand) : '';
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<script>${THEME_BOOT}</script>
+<script>${THEME_BOOT}</script><script src="/js/inapp.js"></script>
 <title>${esc(title)}</title><meta name="description" content="${esc(desc)}">
 <meta name="theme-color" content="${tc}"><meta name="color-scheme" content="light dark"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 ${o.csrf ? `<meta name="csrf" content="${esc(o.csrf)}">` : ''}${o.canonical ? `<link rel="canonical" href="${esc(o.canonical)}">` : ''}
@@ -267,6 +267,6 @@ ${inner}
 <div id="toasts" role="status" aria-live="polite"></div>
 <div class="cmp-tray" data-cmp-tray><div class="container"><div class="cmp-items" data-cmp-items></div><a class="btn btn-primary btn-sm" data-cmp-go href="/compare">Compare</a><button class="btn btn-sm" type="button" data-cmp-clear>Clear</button></div></div>
 ${scripts.map((s) => `<script src="${esc(s)}" defer></script>`).join('\n')}
-<script src="/js/pwa.js" defer></script>${o.user ? '<script src="/js/live.js" defer></script>' : ''}
+<script src="/js/pwa.js" defer></script><script src="/js/auth.js" defer></script>${o.user ? '<script src="/js/live.js" defer></script>' : ''}
 </body></html>`;
 }

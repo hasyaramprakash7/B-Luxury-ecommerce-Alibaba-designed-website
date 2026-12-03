@@ -2,7 +2,7 @@
 // Accounts that are pending / rejected / suspended are treated as signed out; sessions older than a revoke stamp are ignored.
 import type { MiddlewareHandler } from 'hono';
 import type { AppEnv, SessionUser } from '../types';
-import { loadSession } from '../lib/session';
+import { loadSession, refreshSession } from '../lib/session';
 
 const SKIP = /^\/(css|js|img|media|fonts|icons|favicon\.ico|robots\.txt)(\/|$|\.)/;
 
@@ -32,6 +32,7 @@ export const sessionMiddleware: MiddlewareHandler<AppEnv> = async (c, next) => {
             vendor: row.vid ? { id: row.vid, slug: row.vslug!, company_name: row.vname! } : null,
           });
           c.set('csrf', s.csrf);
+          await refreshSession(c, s);
         }
       }
     }

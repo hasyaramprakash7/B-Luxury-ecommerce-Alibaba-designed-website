@@ -56,5 +56,5 @@ export function generatePassword(len = 16): string {
 
 /** Invalidate every existing session of a user: sessions created before this timestamp are ignored. */
 export async function revokeUserSessions(kv: KVNamespace, userId: number): Promise<void> {
-  await kv.put('revoke:' + userId, String(Date.now()), { expirationTtl: 60 * 60 * 24 * 31 });
+  await kv.put('revoke:' + userId, String(Date.now()), { expirationTtl: 60 * 60 * 24 * 91 }); // outlives the 90-day sessions
 }

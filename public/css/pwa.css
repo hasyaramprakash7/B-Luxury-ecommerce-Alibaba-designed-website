@@ -53,3 +53,10 @@
 #toasts{position:fixed;left:0;right:0;bottom:calc(76px + env(safe-area-inset-bottom));z-index:9600;display:flex;flex-direction:column;align-items:center;pointer-events:none;padding:0 12px}
 @keyframes pwa-up{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
 @media(prefers-reduced-motion:reduce){.pwa-banner,.pwa-sheet,.pwa-toast{animation:none}}
+
+/* in-app browser bar (Instagram, Facebook, LinkedIn...): see /js/inapp.js */
+.inapp-bar{position:relative;z-index:80;display:flex;align-items:center;gap:10px;padding:8px 12px;background:#0b1f1a;color:#f3ead7;font-size:13px;line-height:1.35;border-bottom:1px solid #b78d44}
+.inapp-txt{flex:1;min-width:0}.inapp-txt b{color:#f1c56c}
+.inapp-btn{flex:none;display:inline-flex;align-items:center;min-height:36px;padding:6px 14px;border-radius:999px;background:linear-gradient(135deg,#f1c56c,#b78d44 55%,#976f2e);color:#1a1205!important;font-weight:700;text-decoration:none;white-space:nowrap}
+.inapp-x{flex:none;width:32px;height:32px;border:0;border-radius:50%;background:transparent;color:#f3ead7;font-size:20px;line-height:1;cursor:pointer}
+html.in-app .auth-google,html.in-app .auth-linkedin,html.in-app .auth-passkey{display:none!important}
