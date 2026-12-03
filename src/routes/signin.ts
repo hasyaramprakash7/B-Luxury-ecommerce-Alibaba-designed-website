@@ -204,10 +204,38 @@ function callbackBase(url: string): string {
   return isAppsHost(u.host) ? u.origin : mainOrigin(url);
 }
 
+/* The vendor-app address sends "/", "/account", "/login" and other marketplace paths on to the main address
+   unless the page before was a vendor page. Coming back from Google the page before is Google, so the return
+   path must already be inside the vendor's app (/<slug>/...), or the main B Luxury app opens instead. */
+const NOT_STORE = new Set(['search', 'p', 'product', 'products', 'categories', 'category', 'c', 'stores', 'store', 'help', 'apps',
+  'dropshipping', 'deals', 'about', 'seller', 'admin', 'auth', 'api', 'privacy', 'terms', 'css', 'js', 'img', 'static']);
+const SHARED_PAGES = new Set(['cart', 'checkout', 'order', 'orders', 'account', 'messages', 'wishlist', 'rfq', 'login', 'signup', 'logout', 'notifications', 'compare']);
+const slugOf = (path: string) => {
+  const s = /^\/([a-z0-9][a-z0-9-]{0,60})\//.exec(path)?.[1] || '';
+  return s && !NOT_STORE.has(s) && !SHARED_PAGES.has(s) ? s : '';
+};
+/** The vendor whose app this sign-in started in (vendor-app address only): from the sign-in page, else the referring page. */
+function storeOf(c: C): string {
+  const here = new URL(c.req.url);
+  if (!isAppsHost(here.host)) return '';
+  let s = slugOf(c.req.query('back') || '');
+  if (!s) { try { const r = new URL(c.req.header('referer') || ''); if (r.host === here.host) s = slugOf(r.pathname); } catch { /* none */ } }
+  return s;
+}
+/** A same-site path kept inside the vendor's app. */
+export function inStore(path: string, store: string): string {
+  if (!store || path.startsWith('/' + store + '/')) return path;
+  if (path === '/' || path.startsWith('/?')) return '/' + store + '/';
+  const seg = path.split(/[/?#]/)[1] || '';
+  if (SHARED_PAGES.has(seg)) return '/' + store + '/x' + path;
+  return slugOf(path) ? path : '/' + store + '/';
+}
+
 async function startOAuth(c: C, p: Provider) {
   const env = c.env, on = providers(env);
-  const back = loginPath(c.req.query('back'));
-  const next = safeReturn(c.req.query('next'), '/');
+  const store = storeOf(c);
+  const back = store ? `/${store}/x/login` : loginPath(c.req.query('back'));
+  const next = inStore(safeReturn(c.req.query('next'), '/'), store);
   if (!(p === 'google' ? on.google : on.linkedin)) return c.redirect(loginErr(back, next, 'This sign-in option is not available.'), 302);
   const origin = new URL(c.req.url).origin;
   const state = randomToken(24);
@@ -216,7 +244,7 @@ async function startOAuth(c: C, p: Provider) {
   if (c.req.query('link') === '1') {
     const u = c.var.user;
     if (!u || !timingSafeEqual(c.req.query('csrf') || '', c.var.csrf || '')) return c.redirect('/account?err=' + encodeURIComponent('Please try again.'), 302);
-    st.link = u.id; st.next = '/account'; st.back = '/account';
+    st.link = u.id; st.next = st.back = inStore('/account', store);
   }
   const redirect = callbackBase(c.req.url) + `/auth/${p}/callback`;
   let url: string;
@@ -289,7 +317,7 @@ async function finishOAuth(c: C, p: Provider) {
   if (st.link) {
     if (st.origin === new URL(c.req.url).origin && (c.var.user?.id !== st.link || !boundBrowser(c, 'bl_oa', st.nonce))) return fail('Please try again from your account page.');
     const l = await linkIdentity(env, st.link, p, id.sub, { email: id.email, emailVerified: id.verified });
-    return c.redirect(st.origin + ('error' in l ? '/account?err=' + encodeURIComponent(l.error) : addMsg('/account', l.note)), 303);
+    return c.redirect(st.origin + ('error' in l ? st.back + '?err=' + encodeURIComponent(l.error) : addMsg(st.back, l.note)), 303);
   }
   const r = await findOrCreate(env, p, id.sub, { email: id.email, emailVerified: id.verified, name: id.name });
   if ('error' in r) return fail(r.error);
