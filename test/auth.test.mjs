@@ -148,9 +148,14 @@ await step('login page shows WhatsApp, hides unconfigured Google', async () => {
   const p = await req(new Jar(), '/login');
   assert(/data-wa-start/.test(p.text), 'no WhatsApp button');
   assert(!/\/auth\/google/.test(p.text) && /data-auth-soon="Google"/.test(p.text), 'Google button wrong without keys');
-  assert(/data-passkey-login[^>]*data-kind="fingerprint"/.test(p.text) && /data-passkey-login[^>]*data-kind="face"/.test(p.text), 'no Fingerprint / Face ID buttons');
+  const ANDROID = 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0 Mobile Safari/537.36';
+  const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1';
+  const pa = await req(new Jar(), '/login', { headers: { 'user-agent': ANDROID } });
+  const pi = await req(new Jar(), '/login', { headers: { 'user-agent': IPHONE } });
+  assert((pa.text.match(/data-passkey-login/g) || []).length === 1 && /data-kind="fingerprint"[^>]*>[\s\S]{0,1200}?Continue with Fingerprint/.test(pa.text), 'Android does not get one Fingerprint button');
+  assert((pi.text.match(/data-passkey-login/g) || []).length === 1 && /Continue with Face ID/.test(pi.text), 'iPhone does not get one Face ID button');
   const su = await req(new Jar(), '/signup');
-  assert(/data-wa-start/.test(su.text) && /data-auth-soon="Google"/.test(su.text) && /data-passkey-signup[^>]*data-kind="fingerprint"/.test(su.text) && /data-passkey-signup[^>]*data-kind="face"/.test(su.text), 'sign-up page is missing one of the four ways');
+  assert(/data-wa-start/.test(su.text) && /data-auth-soon="Google"/.test(su.text) && (su.text.match(/data-passkey-signup/g) || []).length === 1, 'sign-up page is missing one of the four ways');
   assert(/name="username"/.test(p.text) && /name="password"/.test(p.text) && !/<details class="auth-pw"/.test(p.text), 'password form not shown open');
 });
 await step('webhook verification handshake', async () => {
@@ -205,6 +210,50 @@ await step('WhatsApp: same phone again signs into the same account', async () =>
   assert(p.ok, 'second sign-in failed');
   const mine = await req(b, '/orders');
   assert(mine.text.includes(`href="${orderPath}"`), 'second sign-in opened a different account');
+});
+
+/* ------------------------------------------- adding a backup way in (link) */
+await step('account: passkey-only warning, then add WhatsApp to the signed-in account', async () => {
+  const a = new Jar();
+  const run = Date.now().toString(36);
+  const g = await req(a, '/signup');
+  const csrf0 = (g.text.match(/name="_csrf"\s+value="([^"]*)"/) || [])[1] ?? '';
+  await req(a, '/signup', { method: 'POST', form: { _csrf: csrf0, as: 'buyer', email: `link+${run}@example.com`, username: `link_${run}`, password: 'Passw0rd!' + run, country: 'India' } });
+  assert(a.c.has('bl_session'), 'signup failed');
+  // make it look like an account opened only by a passkey (no password, phone or Google)
+  wrangler('d1', 'execute', 'DB', '--command', `UPDATE users SET password_hash = '!' WHERE username = 'link_${run}'`);
+  let acct = await req(a, '/account');
+  assert(/Add a backup way to sign in/.test(acct.text), 'no backup warning for a passkey-only account');
+  assert(/data-mode="link"/.test(acct.text) && /data-wa-start/.test(acct.text) && /data-auth-soon="Google"/.test(acct.text), 'no Add WhatsApp / Add Google');
+  const csrf = (acct.text.match(/<meta name="csrf" content="([^"]+)"/) || [])[1];
+  // a phone that already opens another account is refused
+  const taken = JSON.parse((await req(a, '/auth/whatsapp/start', { method: 'POST', json: { link: true }, headers: { 'x-csrf-token': csrf } })).text);
+  const tb = waBody(phoneDigits, taken.code);
+  await req(new Jar(), '/api/webhooks/whatsapp-auth', { method: 'POST', raw: tb, headers: { 'x-hub-signature-256': sign(tb) } });
+  const tp = JSON.parse((await req(a, '/auth/whatsapp/poll?code=' + taken.code)).text);
+  assert(tp.status === 'error' && /another B Luxury account/.test(tp.error), 'linked a phone that belongs to someone else: ' + JSON.stringify(tp));
+  // a new phone is added; the person stays the same account
+  const phone2 = '9197' + String(Math.floor(Math.random() * 1e8)).padStart(8, '0');
+  const j = JSON.parse((await req(a, '/auth/whatsapp/start', { method: 'POST', json: { link: true }, headers: { 'x-csrf-token': csrf } })).text);
+  assert(decodeURIComponent(j.waUrl).includes('Add this WhatsApp'), 'link message text missing');
+  const body = waBody(phone2, j.code);
+  await req(new Jar(), '/api/webhooks/whatsapp-auth', { method: 'POST', raw: body, headers: { 'x-hub-signature-256': sign(body) } });
+  const p = JSON.parse((await req(a, '/auth/whatsapp/poll?code=' + j.code)).text);
+  assert(p.ok && p.redirect.startsWith('/account'), 'link poll failed: ' + JSON.stringify(p));
+  acct = await req(a, '/account');
+  assert(acct.text.includes('+' + phone2) && !/Add a backup way to sign in/.test(acct.text), 'phone not shown or warning still there');
+  // that phone now signs into this same account
+  const b = new Jar();
+  const k = JSON.parse((await req(b, '/auth/whatsapp/start', { method: 'POST', json: {} })).text);
+  const kb = waBody(phone2, k.code);
+  await req(new Jar(), '/api/webhooks/whatsapp-auth', { method: 'POST', raw: kb, headers: { 'x-hub-signature-256': sign(kb) } });
+  assert(JSON.parse((await req(b, '/auth/whatsapp/poll?code=' + k.code)).text).ok, 'linked phone cannot sign in');
+  const bAcct = await req(b, '/account');
+  assert(bAcct.text.includes(`@link_${run}`), 'linked phone opened a different account');
+});
+await step('Add Google needs the csrf token in the link', async () => {
+  const r = await req(guest, '/auth/google?link=1&csrf=wrong', { follow: false });
+  assert(r.status === 302 && !/accounts\.google\.com/.test(r.location || ''), 'link started without csrf');
 });
 
 /* ------------------------------------------------------------------ hand-off */

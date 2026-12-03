@@ -90,6 +90,16 @@ const PK_SVG = raw('<svg viewBox="0 0 24 24" width="20" height="20" fill="none" 
 
 const FACE_SVG = raw('<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><path d="M9 9.5v1M15 9.5v1M12 9.5v3.5h-1M9.5 16a3.5 3.5 0 0 0 5 0"/></svg>');
 
+/** Websites cannot choose fingerprint or face: the phone uses its own lock. So one button, named after
+ *  what this device will actually ask for. */
+export function biometric(ua: string): { kind: string; label: string; icon: SafeHtml } {
+  if (/iPhone|iPad|iPod/i.test(ua)) return { kind: 'face', label: 'Face ID', icon: FACE_SVG };
+  if (/Android/i.test(ua)) return { kind: 'fingerprint', label: 'Fingerprint', icon: PK_SVG };
+  if (/Macintosh|Mac OS X/i.test(ua)) return { kind: 'touchid', label: 'Touch ID', icon: PK_SVG };
+  if (/Windows/i.test(ua)) return { kind: 'hello', label: 'Windows Hello', icon: FACE_SVG };
+  return { kind: 'passkey', label: 'Fingerprint / Face ID', icon: PK_SVG };
+}
+
 /** The four one-tap ways in, on both sign-in and sign-up: WhatsApp, Google, Fingerprint, Face ID
  *  (plus LinkedIn when it is set up). Fingerprint and Face ID are both passkeys: the phone uses the lock it has.
  *  On sign-up they create a brand-new account with no email, phone or password. A provider whose keys are not
@@ -99,6 +109,7 @@ function methods(c: any, next: string | null | undefined, mode: 'login' | 'signu
   const nq = next ? '?next=' + encodeURIComponent(next) : '';
   const verb = mode === 'signup' ? 'Sign up' : 'Continue';
   const pk = mode === 'signup' ? 'data-passkey-signup' : 'data-passkey-login';
+  const bio = biometric(c.req.header('user-agent') || '');
   return html`<div class="auth-methods" data-auth data-next="${next || ''}" data-mode="${mode}">
       ${on.whatsapp ? html`<button type="button" class="btn btn-lg btn-block auth-m auth-wa" data-wa-start>${WA_SVG}<span>${verb} with WhatsApp</span></button>
       <div class="auth-wa-box" data-wa-box hidden aria-live="polite">
@@ -110,12 +121,9 @@ function methods(c: any, next: string | null | undefined, mode: 'login' | 'signu
       </div>` : html`<button type="button" class="btn btn-lg btn-block auth-m auth-wa" data-auth-soon="WhatsApp">${WA_SVG}<span>${verb} with WhatsApp</span></button>`}
       ${on.google ? html`<a class="btn btn-lg btn-block auth-m auth-google" data-auth-link href="/auth/google${nq}">${G_SVG}<span>${verb} with Google</span></a>`
         : html`<button type="button" class="btn btn-lg btn-block auth-m auth-google" data-auth-soon="Google">${G_SVG}<span>${verb} with Google</span></button>`}
-      <div class="auth-bio">
-        <button type="button" class="btn btn-lg auth-m auth-passkey" ${raw(pk)} data-kind="fingerprint">${PK_SVG}<span>${mode === 'signup' ? 'Sign up with ' : ''}Fingerprint</span></button>
-        <button type="button" class="btn btn-lg auth-m auth-passkey" ${raw(pk)} data-kind="face">${FACE_SVG}<span>${mode === 'signup' ? 'Sign up with ' : ''}Face ID</span></button>
-      </div>
+      <button type="button" class="btn btn-lg btn-block auth-m auth-passkey" ${raw(pk)} data-kind="${bio.kind}">${bio.icon}<span>${mode === 'signup' ? 'Sign up with ' : 'Continue with '}${bio.label}</span></button>
       ${on.linkedin ? html`<a class="btn btn-lg btn-block auth-m auth-linkedin" data-auth-link href="/auth/linkedin${nq}">${LI_SVG}<span>${verb} with LinkedIn</span></a>` : ''}
-      ${mode === 'signup' ? html`<p class="small muted auth-pk-note">${PK_SVG}<span>Fingerprint and Face ID use your phone's own lock: no email, phone number or password needed. Signing up another way? You can turn them on right after.</span></p>` : ''}
+      ${mode === 'signup' ? html`<p class="small muted auth-pk-note">${PK_SVG}<span>${bio.label} uses your phone's own lock: no email, phone number or password needed. Signing up another way? You can turn it on right after.</span></p>` : ''}
       <p class="small muted auth-err" data-auth-err role="alert" hidden></p>
     </div>`;
 }

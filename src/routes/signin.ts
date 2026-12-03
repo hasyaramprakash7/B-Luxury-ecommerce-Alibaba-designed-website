@@ -15,7 +15,7 @@ import { requireUser, csrfCheck, verifyCsrf } from '../lib/session';
 import { appsOrigin } from '../lib/appsurl';
 import {
   findOrCreate, linkGuestOrders, signIn, bindBrowser, boundBrowser, createHandoff, consumeHandoff,
-  mainOrigin, safeReturn, uname, NO_PASSWORD, type Provider,
+  mainOrigin, safeReturn, uname, NO_PASSWORD, linkIdentity, type Provider,
 } from '../lib/identity';
 
 type C = Context<AppEnv>;
@@ -57,19 +57,21 @@ app.post('/auth/whatsapp/start', async (c) => {
   if (!providers(env).whatsapp) return c.json({ error: 'WhatsApp sign-in is not set up yet.' }, 404);
   if (c.var.user && !(await verifyCsrf(c))) return c.json({ error: 'Invalid CSRF token' }, 403);
   if (await limited(env, 'rl:wa:' + ip(c), 12, 600)) return c.json({ error: 'Too many attempts. Please wait a few minutes.' }, 429);
-  let body: { next?: unknown } = {};
+  let body: { next?: unknown; link?: unknown } = {};
   try { body = await c.req.json(); } catch { /* empty body is fine */ }
-  const next = safeReturn(body.next, '/');
+  // signed in + link: add this WhatsApp number to the current account instead of signing in
+  const linkUser = body.link === true && c.var.user ? c.var.user.id : null;
+  const next = linkUser ? '/account' : safeReturn(body.next, '/');
   const db = env.DB;
   await db.prepare('DELETE FROM wa_logins WHERE expires_at < ?').bind(Date.now() - 3600_000).run();
   const nonce = bindBrowser(c, 'bl_wa');
   for (let i = 0; i < 5; i++) {
     const n = crypto.getRandomValues(new Uint32Array(1))[0] % 1_000_000;
     const code = 'BLX-' + String(n).padStart(6, '0');
-    const r = await db.prepare('INSERT OR IGNORE INTO wa_logins (code, nonce, next, ip, expires_at) VALUES (?, ?, ?, ?, ?)')
-      .bind(code, nonce, next, ip(c), Date.now() + WA_TTL).run();
+    const r = await db.prepare('INSERT OR IGNORE INTO wa_logins (code, nonce, next, ip, expires_at, link_user) VALUES (?, ?, ?, ?, ?, ?)')
+      .bind(code, nonce, next, ip(c), Date.now() + WA_TTL, linkUser).run();
     if (!r.meta.changes) continue;
-    const text = `Sign in to B Luxury: ${code}\n\nSend this only if you are signing in yourself. Never send a code someone else gave you.`;
+    const text = `${linkUser ? 'Add this WhatsApp to my B Luxury account' : 'Sign in to B Luxury'}: ${code}\n\nSend this only if you are signing in yourself. Never send a code someone else gave you.`;
     const waUrl = `https://wa.me/${env.WHATSAPP_LOGIN_NUMBER!.replace(/\D/g, '')}?text=${encodeURIComponent(text)}`;
     return c.json({ code, waUrl, expiresIn: WA_TTL / 1000 }, 200, { 'Cache-Control': 'no-store' });
   }
@@ -81,7 +83,7 @@ app.get('/auth/whatsapp/poll', async (c) => {
   const h = { 'Cache-Control': 'no-store' };
   if (!WA_CODE.test(code)) return c.json({ status: 'expired' }, 400, h);
   const row = await c.env.DB.prepare('SELECT * FROM wa_logins WHERE code = ?').bind(code)
-    .first<{ code: string; nonce: string; next: string | null; status: string; user_id: number | null; note: string | null; expires_at: number }>();
+    .first<{ code: string; nonce: string; next: string | null; status: string; user_id: number | null; note: string | null; expires_at: number; link_user: number | null }>();
   const mine = row && timingSafeEqual(getCookie(c, 'bl_wa') || '', row.nonce);
   if (!row || !mine || row.expires_at < Date.now()) return c.json({ status: 'expired' }, 200, h);
   if (row.status === 'pending') return c.json({ status: 'pending' }, 200, h);
@@ -90,6 +92,11 @@ app.get('/auth/whatsapp/poll', async (c) => {
   if (!del.meta.changes) return c.json({ status: 'expired' }, 200, h);
   deleteCookie(c, 'bl_wa', { path: '/' });
   if (row.status !== 'verified' || !row.user_id) return c.json({ status: 'error', error: row.note || 'Sign-in failed.' }, 200, h);
+  if (row.link_user) {
+    // linking: the person stays signed in as they are; nothing changes if the session is someone else's
+    if (c.var.user?.id !== row.link_user) return c.json({ status: 'error', error: 'Please sign in again and retry.' }, 200, h);
+    return c.json({ ok: true, status: 'ok', redirect: addMsg('/account', row.note || undefined) }, 200, h);
+  }
   await signIn(c, row.user_id, true);
   return c.json({ ok: true, status: 'ok', redirect: addMsg(safeReturn(row.next, '/'), row.note || undefined) }, 200, h);
 });
@@ -138,8 +145,14 @@ app.post('/api/webhooks/whatsapp-auth', async (c) => {
 /** The webhook proved `phone` sent `code`: mark that pending sign-in as verified (or failed). */
 export async function verifyWhatsApp(env: Env, code: string, phone: string, name: string | null): Promise<void> {
   const db = env.DB;
-  const row = await db.prepare(`SELECT code FROM wa_logins WHERE code = ? AND status = 'pending' AND expires_at > ?`).bind(code, Date.now()).first();
+  const row = await db.prepare(`SELECT code, link_user FROM wa_logins WHERE code = ? AND status = 'pending' AND expires_at > ?`).bind(code, Date.now()).first<{ code: string; link_user: number | null }>();
   if (!row) return;
+  if (row.link_user) {
+    const l = await linkIdentity(env, row.link_user, 'whatsapp', phone, { phone });
+    if ('error' in l) await db.prepare(`UPDATE wa_logins SET status = 'error', note = ? WHERE code = ? AND status = 'pending'`).bind(l.error, code).run();
+    else await db.prepare(`UPDATE wa_logins SET status = 'verified', user_id = ?, note = ? WHERE code = ? AND status = 'pending'`).bind(row.link_user, l.note, code).run();
+    return;
+  }
   const r = await findOrCreate(env, 'whatsapp', phone, { phone, name });
   if ('error' in r) {
     await db.prepare(`UPDATE wa_logins SET status = 'error', note = ? WHERE code = ? AND status = 'pending'`).bind(r.error, code).run();
@@ -155,7 +168,7 @@ export async function verifyWhatsApp(env: Env, code: string, phone: string, name
 /* ====================================================================== Google / LinkedIn
    One redirect address per provider, always on the main address. A sign-in started inside a vendor app
    comes back to the main address and is handed over with a 60-second single-use token. */
-interface OAuthState { p: Provider; origin: string; next: string; back: string; nonce: string; verifier?: string }
+interface OAuthState { p: Provider; origin: string; next: string; back: string; nonce: string; verifier?: string; link?: number }
 
 const b64url = (u: Uint8Array) => btoa(String.fromCharCode(...u)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 async function pkce(): Promise<{ verifier: string; challenge: string }> {
@@ -177,6 +190,12 @@ async function startOAuth(c: C, p: Provider) {
   const origin = new URL(c.req.url).origin;
   const state = randomToken(24);
   const st: OAuthState = { p, origin, next, back, nonce: bindBrowser(c, 'bl_oa') };
+  // "Add Google" from Account: needs the session's csrf token in the link, so another site cannot start it
+  if (c.req.query('link') === '1') {
+    const u = c.var.user;
+    if (!u || !timingSafeEqual(c.req.query('csrf') || '', c.var.csrf || '')) return c.redirect('/account?err=' + encodeURIComponent('Please try again.'), 302);
+    st.link = u.id; st.next = '/account'; st.back = '/account';
+  }
   const redirect = mainOrigin(c.req.url) + `/auth/${p}/callback`;
   let url: string;
   if (p === 'google') {
@@ -245,6 +264,11 @@ async function finishOAuth(c: C, p: Provider) {
   if (!code) return fail(c.req.query('error') === 'access_denied' ? 'Sign-in was cancelled.' : 'Sign-in failed. Please try again.');
   const id = await exchange(c, p, code, st);
   if ('error' in id) return fail(id.error);
+  if (st.link) {
+    if (st.origin === new URL(c.req.url).origin && (c.var.user?.id !== st.link || !boundBrowser(c, 'bl_oa', st.nonce))) return fail('Please try again from your account page.');
+    const l = await linkIdentity(env, st.link, p, id.sub, { email: id.email, emailVerified: id.verified });
+    return c.redirect(st.origin + ('error' in l ? '/account?err=' + encodeURIComponent(l.error) : addMsg('/account', l.note)), 303);
+  }
   const r = await findOrCreate(env, p, id.sub, { email: id.email, emailVerified: id.verified, name: id.name });
   if ('error' in r) return fail(r.error);
 
@@ -389,14 +413,15 @@ app.post('/auth/passkey/signup/verify', async (c) => {
   const u = await env.DB.prepare(`INSERT INTO users (email, username, password_hash, salt, role, signup_ip) VALUES (?, ?, ?, ?, 'buyer', ?) RETURNING id`)
     .bind(email, st.username, NO_PASSWORD, salt, ip(c)).first<{ id: number }>();
   if (!u) return c.json({ error: 'Could not create your account. Please try again.' }, 500);
-  const kind = body?.kind === 'face' ? 'Face ID' : 'Fingerprint';
+  const KINDS: Record<string, string> = { face: 'Face ID', fingerprint: 'Fingerprint', touchid: 'Touch ID', hello: 'Windows Hello' };
+  const kind = KINDS[String(body?.kind)] ?? 'Fingerprint / Face ID';
   await env.DB.prepare(`INSERT INTO user_passkeys (credential_id, user_id, public_key, counter, transports, device_type, backed_up, rp_id, name)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
     .bind(credential.id, u.id, isoBase64URL.fromBuffer(credential.publicKey), credential.counter, JSON.stringify(credential.transports ?? []),
       credentialDeviceType, credentialBackedUp ? 1 : 0, rpID, kind).run();
   try { await env.EVENTS.send({ type: 'user.signup', userId: u.id }); } catch { /* queue optional locally */ }
   await signIn(c, u.id, false);
-  return c.json({ ok: true, redirect: addMsg(safeReturn(body?.next, '/'), `Welcome! Your account is ready. Next time just tap ${kind}.`) });
+  return c.json({ ok: true, redirect: addMsg(safeReturn(body?.next, '/'), `Welcome! Your account is ready. Next time just tap ${kind}. Tip: in My account, add WhatsApp, Google or a password so you can still get in if you change your phone.`) });
 });
 
 app.post('/auth/passkey/:id/delete', requireUser, csrfCheck, async (c) => {

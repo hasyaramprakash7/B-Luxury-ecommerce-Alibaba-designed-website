@@ -107,7 +107,7 @@
       var status = $('[data-wa-status]', waBox);
       var startWA = function () {
         showErr(''); waBtn.disabled = true; stopPoll();
-        post('/auth/whatsapp/start', { next: next }).then(function (j) {
+        post('/auth/whatsapp/start', { next: next, link: box.getAttribute('data-mode') === 'link' }).then(function (j) {
           $('[data-wa-code]', waBox).textContent = j.code;
           $('[data-wa-open]', waBox).href = j.waUrl;
           status.textContent = 'Waiting for your message...';

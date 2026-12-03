@@ -94,9 +94,17 @@ export function rfqDetailPage(r: any, quotes: any[], isOwner: boolean, csrf: str
 const PROVIDER_NAME: Record<string, string> = { whatsapp: 'WhatsApp', google: 'Google', linkedin: 'LinkedIn' };
 
 export function accountPage(u: any, addrs: AddressRow[], notes: any[], csrf: string, msg?: string, err?: string, editing?: AddressRow | null,
-  sec?: { passkeys: any[]; ids: any[]; host: string }): SafeHtml {
+  sec?: { passkeys: any[]; ids: any[]; host: string; on: { whatsapp: boolean; google: boolean; linkedin: boolean }; bio: string }): SafeHtml {
   const noPw = u.no_password === 1;
+  const has = (p: string) => !!sec?.ids.some((i) => i.provider === p);
+  // only a passkey opens this account: losing the phone would lose the account, so ask for a backup
+  const needsBackup = !!sec && noPw && !u.verified_phone && sec.ids.length === 0;
   return html`<div class="container b-page"><h1>My account</h1>${flash(msg)}${flash(err, 'err')}
+    ${needsBackup ? html`<div class="alert b-backup" role="note"><div class="b-backup-in">
+      <b>Add a backup way to sign in</b>
+      <p>Right now only ${sec!.passkeys[0]?.name || 'your fingerprint / Face ID'} on this phone opens your account. If you lose or change your phone, you could lose the account.
+      Add your WhatsApp or Google, or set a password (your username is <b>@${u.username}</b>).</p>
+      <a class="btn btn-gold btn-sm" href="#signin-security">Add a backup now</a></div></div>` : ''}
     <div class="b-account-grid">
       <section class="card card-pad"><h2>Profile</h2>
         <form method="post" action="/account/profile" class="stack">${csrfField(csrf)}
@@ -115,16 +123,30 @@ export function accountPage(u: any, addrs: AddressRow[], notes: any[], csrf: str
           <button class="btn btn-primary">Update password</button></form>
       </section>
     </div>
-    ${sec ? html`<section class="card card-pad b-security"><h2>Sign-in and security</h2>
+    ${sec ? html`<section class="card card-pad b-security" id="signin-security"><h2>Sign-in and security</h2>
       <p class="small muted">Ways you can sign in to this account.</p>
       <ul class="b-list">
         ${u.verified_phone ? html`<li><b>WhatsApp</b> <span class="muted">${u.verified_phone}</span> <span class="badge badge-ok">Verified</span></li>` : ''}
         ${sec.ids.filter((i) => i.provider !== 'whatsapp').map((i) => html`<li><b>${PROVIDER_NAME[i.provider] ?? i.provider}</b> <span class="muted">${i.email ?? ''}</span></li>`)}
         ${noPw ? '' : html`<li><b>Password</b> <span class="muted">@${u.username}</span></li>`}
-        ${sec.passkeys.map((p) => html`<li class="b-addr-row"><div class="grow"><b>Passkey</b> - ${p.name ?? 'Passkey'} <span class="muted small">(${p.rp_id === sec.host ? 'this address' : p.rp_id}; added ${String(p.created_at).slice(0, 10)}${p.last_used_at ? ', last used ' + String(p.last_used_at).slice(0, 10) : ''})</span></div>
+        ${sec.passkeys.map((p) => html`<li class="b-addr-row"><div class="grow"><b>${p.name ?? 'Passkey'}</b> <span class="muted small">(${p.rp_id === sec.host ? 'this address' : p.rp_id}; added ${String(p.created_at).slice(0, 10)}${p.last_used_at ? ', last used ' + String(p.last_used_at).slice(0, 10) : ''})</span></div>
           <form method="post" action="/auth/passkey/${p.credential_id}/delete">${csrfField(csrf)}<button class="btn btn-sm btn-outline" type="submit">Remove</button></form></li>`)}
       </ul>
-      <button class="btn btn-gold" type="button" data-passkey-add>Turn on fingerprint / Face ID on this device</button>
+      <div class="auth-methods b-link-methods" data-auth data-mode="link">
+        ${u.verified_phone ? '' : sec.on.whatsapp ? html`<button type="button" class="btn auth-m auth-wa" data-wa-start>Add WhatsApp</button>
+        <div class="auth-wa-box" data-wa-box hidden aria-live="polite">
+          <p class="small">Send this code from the WhatsApp you want to add. It is already typed in for you:</p>
+          <p class="auth-wa-code" data-wa-code></p>
+          <a class="btn btn-block auth-m auth-wa" data-wa-open href="#" target="_blank" rel="noopener">Open WhatsApp and send</a>
+          <p class="small muted" data-wa-status>Waiting for your message...</p>
+          <button type="button" class="btn btn-sm" data-wa-cancel>Cancel</button>
+        </div>` : html`<button type="button" class="btn auth-m auth-wa" data-auth-soon="WhatsApp">Add WhatsApp</button>`}
+        ${has('google') ? '' : sec.on.google ? html`<a class="btn auth-m auth-google" href="/auth/google?link=1&amp;csrf=${encodeURIComponent(csrf)}">Add Google</a>`
+          : html`<button type="button" class="btn auth-m auth-google" data-auth-soon="Google">Add Google</button>`}
+        ${has('linkedin') || !sec.on.linkedin ? '' : html`<a class="btn auth-m auth-linkedin" href="/auth/linkedin?link=1&amp;csrf=${encodeURIComponent(csrf)}">Add LinkedIn</a>`}
+        <button class="btn btn-gold" type="button" data-passkey-add>Turn on ${sec.bio} on this device</button>
+        <p class="small muted auth-err" data-auth-err role="alert" hidden></p>
+      </div>
     </section>` : ''}
     <section class="card card-pad"><h2>Addresses</h2>
       ${addrs.length ? html`<ul class="b-list">${addrs.map((a) => html`<li class="b-addr-row"><div class="grow">${addressLine(a)} ${a.is_default ? html`<span class="badge badge-ok">Default</span>` : ''}</div>

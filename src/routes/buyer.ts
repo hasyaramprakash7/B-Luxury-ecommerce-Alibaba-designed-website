@@ -8,6 +8,8 @@ import { layout } from '../views/layout';
 import { requireUser, csrfCheck } from '../lib/session';
 import { hashPassword, verifyPassword, randomToken } from '../lib/auth';
 import { normalizePhone, NO_PASSWORD } from '../lib/identity';
+import { providers } from './signin';
+import { biometric } from './auth';
 import { html, raw } from '../lib/html';
 import type { CartGroup } from '../do/pricing';
 import { SHIPPING, shippingCost } from '../views/buyer/shared';
@@ -709,6 +711,8 @@ app.get('/account', requireUser, async (c) => {
     passkeys: (await db.prepare('SELECT credential_id, name, device_type, rp_id, created_at, last_used_at FROM user_passkeys WHERE user_id = ? ORDER BY created_at DESC').bind(uid).all<any>()).results,
     ids: (await db.prepare('SELECT provider, email, created_at FROM auth_identities WHERE user_id = ? ORDER BY id').bind(uid).all<any>()).results,
     host,
+    on: providers(c.env),
+    bio: biometric(c.req.header('user-agent') || '').label,
   };
   const addrs = await userAddresses(c, uid);
   const editId = int(c.req.query('edit'), 1, 1e12);

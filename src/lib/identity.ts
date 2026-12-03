@@ -108,6 +108,38 @@ export async function findOrCreate(env: Env, provider: Provider, providerId: str
   return { error: 'Could not create your account. Please try again.' };
 }
 
+const LABEL: Record<Provider, string> = { whatsapp: 'WhatsApp number', google: 'Google account', linkedin: 'LinkedIn account' };
+
+/**
+ * Adds a verified way in to an account the person is already signed in to (a backup for passkey-only accounts).
+ * Refuses when that WhatsApp number / Google / LinkedIn account already opens a different B Luxury account.
+ */
+export async function linkIdentity(env: Env, userId: number, provider: Provider, providerId: string,
+  info: { email?: string | null; emailVerified?: boolean; phone?: string | null }): Promise<{ note: string } | { error: string }> {
+  const db = env.DB;
+  const taken = `This ${LABEL[provider]} already belongs to another B Luxury account. Sign out and sign in with it instead.`;
+  const hit = await db.prepare('SELECT user_id FROM auth_identities WHERE provider = ? AND provider_id = ?').bind(provider, providerId).first<{ user_id: number }>();
+  if (hit && hit.user_id !== userId) return { error: taken };
+  if (provider === 'whatsapp' && info.phone) {
+    const other = await db.prepare('SELECT id FROM users WHERE verified_phone = ? AND id <> ?').bind(info.phone, userId).first();
+    if (other) return { error: taken };
+  }
+  const email = (info.email || '').trim().toLowerCase() || null;
+  if (!hit) await db.prepare('INSERT INTO auth_identities (user_id, provider, provider_id, email) VALUES (?, ?, ?, ?)').bind(userId, provider, providerId, email).run();
+  if (provider === 'whatsapp' && info.phone) {
+    await db.prepare('UPDATE users SET verified_phone = ?, phone = COALESCE(phone, ?) WHERE id = ?').bind(info.phone, info.phone, userId).run();
+    await linkGuestOrders(env, userId, info.phone);
+  }
+  // an account made with only a passkey has a placeholder email: use the verified one if nobody else has it
+  if (email && info.emailVerified) {
+    try {
+      await db.prepare(`UPDATE users SET email = ? WHERE id = ? AND email LIKE '%@users.invalid' AND NOT EXISTS (SELECT 1 FROM users WHERE lower(email) = ?)`)
+        .bind(email, userId, email).run();
+    } catch { /* email in use */ }
+  }
+  return { note: `Your ${LABEL[provider]} is now linked. You can use it to sign in, even on a new phone.` };
+}
+
 /** Moves guest orders placed with this (now verified) phone into the account. Returns how many moved. */
 export async function linkGuestOrders(env: Env, userId: number, phone: string): Promise<number> {
   const r = await env.DB.prepare(`UPDATE orders SET buyer_id = ?, guest_token = NULL
