@@ -42,7 +42,10 @@ export function vendorPalette(brand: string): string {
   const light = `${shared};--brand-700:${m(82, '#000')};--brand-900:${m(55, '#000')};--brand-100:${m(18, '#fff')};--brand-50:${m(8, '#fff')};--gold-deep:${m(80, '#000')};--gold-50:${m(8, '#fff')}`;
   const dark = `${shared};--brand-700:${m(70, '#fff')};--brand-900:${m(55, '#000')};--brand-100:${m(28, '#04140f')};--brand-50:${m(16, '#04140f')};--gold-deep:${m(65, '#fff')};--gold-50:${m(16, '#04140f')}`;
   return `<style>:root{${light}}:root[data-theme=dark]{${dark}}@media (prefers-color-scheme:dark){:root:not([data-theme=light]){${dark}}}`
-    + `.store-search button,.btn-gold,.btn-gold:hover,.sb-init{color:#fff}.btn-gold{box-shadow:0 2px 10px ${m(35, 'transparent')}}::selection{color:#fff}</style>`;
+    + `.store-search button,.btn-gold,.btn-gold:hover,.sb-init{color:#fff}.btn-gold{box-shadow:0 2px 10px ${m(35, 'transparent')}}::selection{color:#fff}`
+    // these stay B Luxury gold in every store: discount tags, rating stars, cart count bubbles, Install button
+    + `.pcard-tag,.stars,.count,.get-app{--gold:#b78d44;--gold-bright:#f1c56c;--gold-deep:#976f2e;--gold-grad:linear-gradient(135deg,#f1c56c,#b78d44 55%,#976f2e)}`
+    + `.get-app.btn-gold,.get-app.btn-gold:hover{color:#2a1d05;box-shadow:0 2px 10px rgba(183,141,68,.35)}</style>`;
 }
 
 export function storeBar(o: LayoutOpts): string {
