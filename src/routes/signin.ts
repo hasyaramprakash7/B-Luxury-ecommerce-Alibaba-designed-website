@@ -15,7 +15,7 @@ import { requireUser, csrfCheck, verifyCsrf } from '../lib/session';
 import { appsOrigin } from '../lib/appsurl';
 import {
   findOrCreate, linkGuestOrders, signIn, bindBrowser, boundBrowser, createHandoff, consumeHandoff,
-  mainOrigin, safeReturn, type Provider,
+  mainOrigin, safeReturn, uname, NO_PASSWORD, type Provider,
 } from '../lib/identity';
 
 type C = Context<AppEnv>;
@@ -349,6 +349,54 @@ app.post('/auth/passkey/login/verify', async (c) => {
   await env.DB.prepare(`UPDATE user_passkeys SET counter = ?, last_used_at = datetime('now') WHERE credential_id = ?`).bind(v.authenticationInfo.newCounter, pk.credential_id).run();
   await signIn(c, pk.user_id, false);
   return c.json({ ok: true, redirect: safeReturn(body?.next, '/') });
+});
+
+/* Sign up with fingerprint / Face ID: a brand-new buyer account whose only way in is this passkey.
+   The account is created only after the device has proved the passkey (verify step). */
+app.post('/auth/passkey/signup/options', async (c) => {
+  if (await limited(c.env, 'rl:pksu:' + ip(c), 8, 3600)) return c.json({ error: 'Too many new accounts from this network. Please try again later.' }, 429);
+  const { rpID } = rpOf(c);
+  const username = uname('shopper');
+  const handle = crypto.getRandomValues(new Uint8Array(16));
+  const options = await generateRegistrationOptions({
+    rpName: 'B Luxury', rpID, userName: 'B Luxury · ' + username, userDisplayName: 'B Luxury shopper',
+    userID: handle, attestationType: 'none',
+    authenticatorSelection: { residentKey: 'required', userVerification: 'required' },
+  });
+  const challengeId = randomToken(18);
+  await c.env.KV.put('pk_new:' + challengeId, JSON.stringify({ challenge: options.challenge, username }), { expirationTtl: 300 });
+  return c.json({ challengeId, options }, 200, { 'Cache-Control': 'no-store' });
+});
+
+app.post('/auth/passkey/signup/verify', async (c) => {
+  const env = c.env;
+  const { rpID, origin } = rpOf(c);
+  let body: any;
+  try { body = await c.req.json(); } catch { return c.json({ error: 'Bad request' }, 400); }
+  const cid = String(body?.challengeId || '');
+  const raw = /^[\w-]{10,64}$/.test(cid) ? await env.KV.get('pk_new:' + cid) : null;
+  if (!raw) return c.json({ error: 'This took too long. Please try again.' }, 400);
+  await env.KV.delete('pk_new:' + cid);
+  const st = JSON.parse(raw) as { challenge: string; username: string };
+  let v;
+  try { v = await verifyRegistrationResponse({ response: body?.response, expectedChallenge: st.challenge, expectedOrigin: origin, expectedRPID: rpID, requireUserVerification: true }); }
+  catch { return c.json({ error: 'Your device did not confirm. Please try again.' }, 400); }
+  if (!v.verified || !v.registrationInfo) return c.json({ error: 'Your device did not confirm. Please try again.' }, 400);
+  const { credential, credentialDeviceType, credentialBackedUp } = v.registrationInfo;
+  if (await env.DB.prepare('SELECT 1 FROM user_passkeys WHERE credential_id = ?').bind(credential.id).first()) return c.json({ error: 'This passkey is already in use. Please sign in instead.' }, 409);
+  const salt = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16))));
+  const email = `passkey-${randomToken(9).toLowerCase().replace(/[^a-z0-9]/g, '')}@users.invalid`;
+  const u = await env.DB.prepare(`INSERT INTO users (email, username, password_hash, salt, role, signup_ip) VALUES (?, ?, ?, ?, 'buyer', ?) RETURNING id`)
+    .bind(email, st.username, NO_PASSWORD, salt, ip(c)).first<{ id: number }>();
+  if (!u) return c.json({ error: 'Could not create your account. Please try again.' }, 500);
+  const kind = body?.kind === 'face' ? 'Face ID' : 'Fingerprint';
+  await env.DB.prepare(`INSERT INTO user_passkeys (credential_id, user_id, public_key, counter, transports, device_type, backed_up, rp_id, name)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    .bind(credential.id, u.id, isoBase64URL.fromBuffer(credential.publicKey), credential.counter, JSON.stringify(credential.transports ?? []),
+      credentialDeviceType, credentialBackedUp ? 1 : 0, rpID, kind).run();
+  try { await env.EVENTS.send({ type: 'user.signup', userId: u.id }); } catch { /* queue optional locally */ }
+  await signIn(c, u.id, false);
+  return c.json({ ok: true, redirect: addMsg(safeReturn(body?.next, '/'), `Welcome! Your account is ready. Next time just tap ${kind}.`) });
 });
 
 app.post('/auth/passkey/:id/delete', requireUser, csrfCheck, async (c) => {

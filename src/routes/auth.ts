@@ -88,14 +88,18 @@ const G_SVG = raw('<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="
 const LI_SVG = raw('<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect width="24" height="24" rx="4" fill="#0A66C2"/><path fill="#fff" d="M7 9.5h2.6V18H7zM8.3 5.5a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3zM11.2 9.5h2.5v1.2c.4-.7 1.2-1.4 2.6-1.4 2.7 0 3.2 1.8 3.2 4.1V18h-2.6v-4c0-1 0-2.2-1.4-2.2s-1.6 1-1.6 2.1V18h-2.6z"/></svg>');
 const PK_SVG = raw('<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M12 11v3M8.5 8.6A5 5 0 0 1 17 12v1.5M7 12v2a5 5 0 0 0 1 3M12 4a8 8 0 0 0-8 8v1M20 12a8 8 0 0 0-3-6.2M16 17.5a8 8 0 0 0 1-2.5M12 17v3"/></svg>');
 
-/** The one-tap buttons (shared by sign-in and sign-up). Sign-up has no passkey button: a passkey is
- *  offered right after the account is created ("Turn on fingerprint / Face ID"). */
+const FACE_SVG = raw('<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><path d="M9 9.5v1M15 9.5v1M12 9.5v3.5h-1M9.5 16a3.5 3.5 0 0 0 5 0"/></svg>');
+
+/** The four one-tap ways in, on both sign-in and sign-up: WhatsApp, Google, Fingerprint, Face ID
+ *  (plus LinkedIn when it is set up). Fingerprint and Face ID are both passkeys: the phone uses the lock it has.
+ *  On sign-up they create a brand-new account with no email, phone or password. A provider whose keys are not
+ *  set yet still shows its button; tapping it says it is coming soon (data-auth-soon). */
 function methods(c: any, next: string | null | undefined, mode: 'login' | 'signup'): SafeHtml {
   const on = providers(c.env);
   const nq = next ? '?next=' + encodeURIComponent(next) : '';
   const verb = mode === 'signup' ? 'Sign up' : 'Continue';
-  return html`<div class="auth-methods" data-auth data-next="${next || ''}">
-      ${mode === 'login' ? html`<button type="button" class="btn btn-lg btn-block auth-m auth-passkey" data-passkey-login hidden>${PK_SVG}<span>Sign in with fingerprint / Face ID</span></button>` : ''}
+  const pk = mode === 'signup' ? 'data-passkey-signup' : 'data-passkey-login';
+  return html`<div class="auth-methods" data-auth data-next="${next || ''}" data-mode="${mode}">
       ${on.whatsapp ? html`<button type="button" class="btn btn-lg btn-block auth-m auth-wa" data-wa-start>${WA_SVG}<span>${verb} with WhatsApp</span></button>
       <div class="auth-wa-box" data-wa-box hidden aria-live="polite">
         <p class="small">Send this code from your WhatsApp. It is already typed in for you:</p>
@@ -103,20 +107,23 @@ function methods(c: any, next: string | null | undefined, mode: 'login' | 'signu
         <a class="btn btn-lg btn-block auth-m auth-wa" data-wa-open href="#" target="_blank" rel="noopener">${WA_SVG}<span>Open WhatsApp and send</span></a>
         <p class="small muted" data-wa-status>Waiting for your message...</p>
         <button type="button" class="btn btn-sm" data-wa-cancel>Cancel</button>
-      </div>` : ''}
-      ${on.google ? html`<a class="btn btn-lg btn-block auth-m auth-google" data-auth-link href="/auth/google${nq}">${G_SVG}<span>${verb} with Google</span></a>` : ''}
+      </div>` : html`<button type="button" class="btn btn-lg btn-block auth-m auth-wa" data-auth-soon="WhatsApp">${WA_SVG}<span>${verb} with WhatsApp</span></button>`}
+      ${on.google ? html`<a class="btn btn-lg btn-block auth-m auth-google" data-auth-link href="/auth/google${nq}">${G_SVG}<span>${verb} with Google</span></a>`
+        : html`<button type="button" class="btn btn-lg btn-block auth-m auth-google" data-auth-soon="Google">${G_SVG}<span>${verb} with Google</span></button>`}
+      <div class="auth-bio">
+        <button type="button" class="btn btn-lg auth-m auth-passkey" ${raw(pk)} data-kind="fingerprint">${PK_SVG}<span>${mode === 'signup' ? 'Sign up with ' : ''}Fingerprint</span></button>
+        <button type="button" class="btn btn-lg auth-m auth-passkey" ${raw(pk)} data-kind="face">${FACE_SVG}<span>${mode === 'signup' ? 'Sign up with ' : ''}Face ID</span></button>
+      </div>
       ${on.linkedin ? html`<a class="btn btn-lg btn-block auth-m auth-linkedin" data-auth-link href="/auth/linkedin${nq}">${LI_SVG}<span>${verb} with LinkedIn</span></a>` : ''}
-      ${mode === 'signup' ? html`<p class="small muted auth-pk-note" data-pk-note>${PK_SVG}<span>Right after your account is created you can turn on <b>fingerprint / Face ID</b>, so next time you sign in with one touch.</span></p>` : ''}
+      ${mode === 'signup' ? html`<p class="small muted auth-pk-note">${PK_SVG}<span>Fingerprint and Face ID use your phone's own lock: no email, phone number or password needed. Signing up another way? You can turn them on right after.</span></p>` : ''}
       <p class="small muted auth-err" data-auth-err role="alert" hidden></p>
     </div>`;
 }
 
 /** Sign-in page: passkey, WhatsApp, Google, LinkedIn, then password (staff / existing accounts). */
 function renderLogin(c: any, o: { errors?: string[]; username?: string; next?: string | null; msg?: string } = {}): string {
-  const on = providers(c.env);
   const nq = o.next ? '?next=' + encodeURIComponent(o.next) : '';
-  const anyMethod = on.whatsapp || on.google || on.linkedin;
-  const pwOpen = !anyMethod || !!o.username;
+  const pwOpen = !!o.username;
   const body = authShell(html`
     <a class="auth-brand" href="/"><img src="/img/logo-bluxury.png" alt="" width="44" height="44"><span><b>B</b> Luxury</span></a>
     <h1>Welcome</h1>
@@ -134,7 +141,7 @@ function renderLogin(c: any, o: { errors?: string[]; username?: string; next?: s
         <button class="btn btn-primary btn-lg btn-block auth-btn" type="submit">Sign in</button>
       </form>
     </details>
-    <p class="auth-alt">${anyMethod ? 'New here? The buttons above create your account. ' : html`New to B Luxury? <a href="/signup${nq}">Create a buyer account</a>. `}Selling? <a href="/signup?as=seller">Open a store</a>. Staff? <a href="/admin/register">Request admin access</a>.</p>
+    <p class="auth-alt">New to B Luxury? <a href="/signup${nq}">Create an account</a>. Selling? <a href="/signup?as=seller">Open a store</a>. Staff? <a href="/admin/register">Request admin access</a>.</p>
   `);
   return layout({ title: 'Sign in', body, user: c.get('user'), csrf: c.get('csrf'), chrome: 'bare' });
 }
@@ -145,7 +152,7 @@ function renderSignup(c: any, f: SignupForm, errors: string[] = [], status = 200
   const seller = f.as === 'seller';
   // buyers: one-tap buttons first, the email + password form folded underneath (open when nothing else is set up)
   const oneTap = !seller;
-  const on = providers(c.env), pwOpen = errors.length > 0 || !(on.whatsapp || on.google || on.linkedin);
+  const pwOpen = errors.length > 0;
   const body = html`${authShell(html`
     <a class="auth-brand" href="/"><img src="/img/logo-bluxury.png" alt="" width="44" height="44"><span><b>B</b> Luxury</span></a>
     <h1>${seller ? 'Open your store' : 'Create your account'}</h1>

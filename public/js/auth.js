@@ -53,23 +53,53 @@
       a.href += (a.href.indexOf('?') < 0 ? '?' : '&') + 'back=' + encodeURIComponent(location.pathname);
     });
 
-    var pkBtn = $('[data-passkey-login]');
-    if (pkBtn && canPasskey) {
-      pkBtn.hidden = false;
-      pkBtn.addEventListener('click', function () {
-        showErr(''); pkBtn.disabled = true;
-        post('/auth/passkey/login/options').then(function (o) {
-          var opt = o.options;
-          opt.challenge = b2a(opt.challenge);
-          (opt.allowCredentials || []).forEach(function (c) { c.id = b2a(c.id); });
-          return navigator.credentials.get({ publicKey: opt }).then(function (cred) {
-            return post('/auth/passkey/login/verify', { challengeId: o.challengeId, response: credJSON(cred), next: next });
-          });
-        }).then(function (j) { location.href = skin(j.redirect); })
-          .catch(function (e) { showErr(e && e.name === 'NotAllowedError' ? 'Cancelled. Choose another way to sign in.' : e.message); })
-          .then(function () { pkBtn.disabled = false; });
+    /* WhatsApp / Google before their keys are set: say so instead of failing */
+    d.querySelectorAll('[data-auth-soon]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        showErr(b.getAttribute('data-auth-soon') + ' sign-in is coming soon. For now use Fingerprint, Face ID or your password.');
+      });
+    });
+
+    /* Fingerprint and Face ID: both are passkeys; the phone shows whichever lock it has */
+    var signup = box.getAttribute('data-mode') === 'signup';
+    var noPk = 'This browser cannot use fingerprint or Face ID. Open the page in Chrome or Safari, or choose another way.';
+    function pkLogin() {
+      return post('/auth/passkey/login/options').then(function (o) {
+        var opt = o.options;
+        opt.challenge = b2a(opt.challenge);
+        (opt.allowCredentials || []).forEach(function (c) { c.id = b2a(c.id); });
+        return navigator.credentials.get({ publicKey: opt }).then(function (cred) {
+          return post('/auth/passkey/login/verify', { challengeId: o.challengeId, response: credJSON(cred), next: next });
+        });
       });
     }
+    function pkSignup(kind) {
+      return post('/auth/passkey/signup/options').then(function (o) {
+        var opt = o.options;
+        opt.challenge = b2a(opt.challenge);
+        opt.user.id = b2a(opt.user.id);
+        return navigator.credentials.create({ publicKey: opt }).then(function (cred) {
+          return post('/auth/passkey/signup/verify', { challengeId: o.challengeId, response: credJSON(cred), next: next, kind: kind });
+        });
+      });
+    }
+    d.querySelectorAll('[data-passkey-login],[data-passkey-signup]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        showErr('');
+        if (!canPasskey) { showErr(noPk); return; }
+        var all = d.querySelectorAll('[data-passkey-login],[data-passkey-signup]');
+        all.forEach(function (x) { x.disabled = true; });
+        (signup ? pkSignup(b.getAttribute('data-kind')) : pkLogin())
+          .then(function (j) { location.href = skin(j.redirect); })
+          .catch(function (e) {
+            if (e && e.name === 'NotAllowedError') showErr(signup ? 'Cancelled. Tap again when you are ready, or choose another way.'
+              : 'Cancelled, or no fingerprint / Face ID is saved for B Luxury on this device yet. New here? Create an account with it first.');
+            else if (e && e.name === 'InvalidStateError') showErr('This device already has a B Luxury account. Go to Sign in and tap Fingerprint or Face ID.');
+            else showErr(e && e.message ? e.message : 'Something went wrong. Please try again.');
+          })
+          .then(function () { all.forEach(function (x) { x.disabled = false; }); });
+      });
+    });
 
     var waBtn = $('[data-wa-start]'), waBox = $('[data-wa-box]'), timer = null, pollNow = null;
     function stopPoll() { if (timer) clearTimeout(timer); timer = null; }

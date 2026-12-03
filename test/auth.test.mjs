@@ -147,7 +147,10 @@ let code = '';
 await step('login page shows WhatsApp, hides unconfigured Google', async () => {
   const p = await req(new Jar(), '/login');
   assert(/data-wa-start/.test(p.text), 'no WhatsApp button');
-  assert(!/\/auth\/google/.test(p.text), 'Google shown without keys');
+  assert(!/\/auth\/google/.test(p.text) && /data-auth-soon="Google"/.test(p.text), 'Google button wrong without keys');
+  assert(/data-passkey-login[^>]*data-kind="fingerprint"/.test(p.text) && /data-passkey-login[^>]*data-kind="face"/.test(p.text), 'no Fingerprint / Face ID buttons');
+  const su = await req(new Jar(), '/signup');
+  assert(/data-wa-start/.test(su.text) && /data-auth-soon="Google"/.test(su.text) && /data-passkey-signup[^>]*data-kind="fingerprint"/.test(su.text) && /data-passkey-signup[^>]*data-kind="face"/.test(su.text), 'sign-up page is missing one of the four ways');
   assert(/Sign in with password \(Staff \/ Existing\)/.test(p.text), 'no password section');
 });
 await step('webhook verification handshake', async () => {
@@ -236,6 +239,10 @@ await step('passkey: registration needs sign-in + CSRF; login options are issued
   assert(ok.status === 200 && o.challenge && o.authenticatorSelection?.residentKey === 'required' && o.rp?.id === new URL(BASE).hostname, 'bad registration options ' + ok.text.slice(0, 200));
   const lo = JSON.parse((await req(new Jar(), '/auth/passkey/login/options', { method: 'POST', json: {} })).text);
   assert(lo.challengeId && lo.options?.challenge, 'no login options');
+  const so = JSON.parse((await req(new Jar(), '/auth/passkey/signup/options', { method: 'POST', json: {} })).text);
+  assert(so.challengeId && so.options?.authenticatorSelection?.residentKey === 'required' && so.options?.authenticatorSelection?.userVerification === 'required', 'bad sign-up options');
+  const fake = await req(new Jar(), '/auth/passkey/signup/verify', { method: 'POST', json: { challengeId: so.challengeId, response: { id: 'x', response: {} } } });
+  assert(fake.status === 400, `fake passkey created an account (${fake.status})`);
   const bad = await req(new Jar(), '/auth/passkey/login/verify', { method: 'POST', json: { challengeId: lo.challengeId, response: { id: 'nope', response: {} } } });
   assert(bad.status === 400, 'unknown passkey accepted');
 });

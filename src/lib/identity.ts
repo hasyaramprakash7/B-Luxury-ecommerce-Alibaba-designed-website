@@ -43,7 +43,7 @@ export function safeReturn(p: unknown, fallback = '/'): string {
 }
 
 /* ------------------------------------------------------------- accounts */
-function uname(base: string): string {
+export function uname(base: string): string {
   const b = base.toLowerCase().replace(/[^a-z0-9._-]+/g, '').slice(0, 18) || 'user';
   return `${b}_${randomToken(4).toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 5)}`;
 }
