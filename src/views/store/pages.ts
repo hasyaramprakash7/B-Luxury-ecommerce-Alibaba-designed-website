@@ -108,7 +108,7 @@ export function homePage(c: Ctx, featured: ProductCardData[], newest: ProductCar
   <section class="hero" aria-label="Featured">
     <div class="hero-banner"${raw(bg)}>
       <span class="hero-eyebrow">${v.business_type ?? 'Official store'}${where(v) ? ' · ' + where(v) : ''}</span>
-      <h1>${v.tagline || v.company_name}</h1>
+      <h1 class="${v.tagline ? '' : 'st-gold-name'}">${v.tagline || v.company_name}</h1>
       ${v.description ? html`<p>${v.description.slice(0, 200)}${v.description.length > 200 ? '…' : ''}</p>` : ''}
       <form class="hero-search" action="${b}/products" method="get"><input type="search" name="q" placeholder="Search ${v.company_name}" aria-label="Search this store" enterkeyhint="search"><button type="submit">Search</button></form>
       <div class="row"><a class="btn btn-lg st-shop" href="${b}/products">Shop all products</a><a class="btn btn-outline btn-lg" href="${b}/x/messages/start?vendor=${v.id}">${icon('msg')} Chat now</a></div>
