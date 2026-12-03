@@ -104,6 +104,7 @@ TypeScript · Hono on Cloudflare Workers · D1 (SQLite) · R2 · KV · Durable O
 | Document | Contents |
 |---|---|
 | [docs/B-Luxury-Project-Guide.pdf](docs/B-Luxury-Project-Guide.pdf) | The complete guide: how it works, architecture, code, every feature |
+| [docs/B-Luxury-Project-Complete.txt](docs/B-Luxury-Project-Complete.txt) | Everything in one plain-text file: the guide, what shoppers, vendors and admins see, how each app is installed, file-by-file code map, every route |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | System diagram, request lifecycle, Cloudflare services, folder structure |
 | [docs/DATABASE.md](docs/DATABASE.md) | Tables, relationships, money and ID conventions, migrations |
 | [docs/ROUTES.md](docs/ROUTES.md) | Every page and API endpoint with its access rules |

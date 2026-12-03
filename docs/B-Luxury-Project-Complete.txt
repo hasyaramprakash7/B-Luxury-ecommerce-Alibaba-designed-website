@@ -1,0 +1,1242 @@
+====================================================================================================
+B LUXURY - COMPLETE PROJECT DOCUMENT (PLAIN TEXT)
+====================================================================================================
+
+What this file covers
+  PART A  Quick facts and links
+  PART B  What each person sees, and how they open, install ("download") and update the apps
+            B1 Shopper (buyer)   B2 Vendor (seller)   B3 Admin   B4 Notifications   B5 Updates
+  PART C  Getting the project itself: code, README, PDF, running it, deploying it
+  PART D  Full project guide: how it works, architecture, code, design (sections 1-22)
+  PART E  File-by-file code map
+  PART F  Every web address (route) the server answers
+  PART G  Words used in this document
+
+Date: December 2026. Applies to the code on GitHub branch "main".
+
+
+====================================================================================================
+PART A - QUICK FACTS AND LINKS
+====================================================================================================
+
+  * What it is: a multi-vendor marketplace in the style of Alibaba (bulk prices, minimum order
+    quantities, quotations, supplier chat), with a luxury emerald-and-gold design. Every vendor also
+    gets its own store website and its own installable app with its own name, logo and colour.
+  * Main site (marketplace, buyers, sellers, admins):
+      https://bluxury-ecommerce-website.hasya7893828468.workers.dev
+  * Vendor-app address (each store's own app; opens in Chrome, not inside the B Luxury app):
+      https://bluxury-apps.hasya7893828468.workers.dev/<store-slug>/
+      example: https://bluxury-apps.hasya7893828468.workers.dev/skyline-watches/
+  * Source code: https://github.com/hasyaramprakash7/B-Luxury-ecommerce-Alibaba-designed-website
+    (branch main). Also in the repo: README.md (how to start) and docs/B-Luxury-Project-Guide.pdf.
+  * Runs 100% on Cloudflare: Workers (server code), D1 (SQL database), R2 (images), KV (sessions,
+    settings, rate limits), Queues (background jobs), Durable Objects (cart, chat, stock, live
+    notifications), Images (resizing), Workers AI + Vectorize (AI search, optional).
+  * Language and libraries: TypeScript, the Hono web framework, server-rendered HTML, small plain
+    JavaScript files in the browser. No React, no build step for the browser code.
+  * Three kinds of people use it: shoppers (buyers), vendors (sellers), and admins (main admin
+    plus staff admins).
+  * Apps: there is nothing to download from an app store. Every app is a Progressive Web App (PWA):
+    it installs straight from the browser in one tap (Android, Windows, Mac, Chromebook) or with
+    Share -> Add to Home Screen (iPhone / iPad). Optional Play Store packaging is supported.
+
+
+====================================================================================================
+PART B - WHAT EACH PERSON SEES, AND HOW THEY OPEN, INSTALL AND UPDATE THE APPS
+====================================================================================================
+
+There are four kinds of installable app. Each has its own name, icon and start page:
+
+  App                     Who                      Opens at            Installs from
+  ----------------------  -----------------------  ------------------  ----------------------------
+  B Luxury                shoppers                 /                   the main site
+  B Luxury Seller         vendors                  /seller             the Seller center
+  B Luxury Admin          admins                   /admin              the admin console
+  <Store name> app        a vendor's customers     /<slug>/            the vendor-app address
+                          (one app per vendor)                         (bluxury-apps...)
+
+"Download" in this project always means "install the web app". It takes a second, needs no app
+store, uses almost no storage, and updates itself.
+
+----------------------------------------------------------------------------------------------------
+B1. SHOPPER (BUYER)
+----------------------------------------------------------------------------------------------------
+
+What a shopper sees
+  * Home page: header with the B Luxury logo, search bar (search-as-you-type), cart and account;
+    a banner image strip under the search bar (set by the admin); category icons; featured
+    products, deals and suppliers; pull down on the home page to refresh (spinner).
+  * Search: results with filters (Trade Assurance, verified supplier, price, MOQ, rating, years,
+    country) and sorting. Typing shows suggestions with photo and price at once; misspelled words
+    still find similar products ("wacth" -> watches, "lether bag" -> leather bags).
+  * Product page: photo gallery, tiered bulk prices (the price changes with the quantity),
+    variants (colour, size...), minimum order, sample price, lead time, supplier card,
+    "Add to cart" and "Chat now", reviews, similar products.
+  * Cart: lines grouped by supplier; each supplier becomes its own order at checkout.
+  * Checkout: address, shipping method, payment into simulated escrow (no real money yet).
+  * My orders: timeline and tracking; "Confirm receipt" releases the escrow; then review.
+  * Messages: live chat with suppliers (messages appear instantly, typing and online indicators).
+  * RFQ (request for quotation): describe what you need; suppliers send quotes; accept or reject.
+  * Wishlist, compare products, account (profile, password, addresses, notifications).
+  * Live alerts: new message, order shipped/delivered, quote received - as a pop-up in the page,
+    an unread number in the title and app icon, and a phone notification.
+
+How a shopper installs the B Luxury app
+  Android (Chrome, Edge, Samsung Internet):
+    1. Open the main site.
+    2. Tap the gold "Install app" button in the header (or the banner that offers it).
+    3. Confirm "Install". The B Luxury icon appears on the home screen and in the app drawer.
+  iPhone / iPad (Safari, iOS 16.4 or newer for notifications):
+    1. Open the main site in Safari.
+    2. Tap Install app: a short guide appears. Tap the Share button, then "Add to Home Screen".
+  Windows / Mac / Chromebook (Chrome or Edge):
+    1. Open the main site and click "Install app" (or the install icon in the address bar).
+    2. B Luxury opens in its own window and appears in the Start menu / Launchpad / shelf.
+  The page /apps ("Get the app") explains the same steps.
+
+----------------------------------------------------------------------------------------------------
+B2. VENDOR (SELLER)
+----------------------------------------------------------------------------------------------------
+
+Becoming a vendor
+  1. Sign up and choose "Business / seller". The store address is made from the company name,
+     for example /skyline-watches/ (the form checks the address is free while you type).
+  2. Onboarding (3 short steps): company details, store look, first products.
+  3. The business waits for approval by the main admin. Until approved the public cannot see the
+     store; the owner can preview it. If rejected, the reason is shown and the vendor can fix and
+     resubmit.
+
+What a vendor sees: the Seller center (/seller)
+  * Dashboard: today's numbers, recent orders, quick actions, the store link card (copy, share,
+    QR code), "Order alerts" button (turns on phone notifications for new orders and messages).
+  * Products: add, edit, archive, delete (single or bulk). Photos, price tiers, variants, MOQ,
+    stock, lead time, sample price, customizable / instant order. Deleting a product also deletes
+    its photos from storage (R2); products that already have orders are archived instead.
+  * Orders: change status (processing, shipped with tracking, delivered); buyers are alerted live.
+  * RFQ: answer buyers' requests for quotation with a quote.
+  * Inquiries: chats with buyers (live).
+  * My store: logo, accent colour (used across the whole store and its app), home banner image,
+    tagline, description, certifications, main categories.
+  * Analytics: store page views, product views, views per day, top products (7/30/90 days).
+  * My app: the store's own app - install link, QR code, share link, Play Store package files.
+
+What the vendor's customers see: the storefront /<slug>/ (and the vendor app)
+  * Everything in the vendor's colour: top bar, search button, Add to cart, prices, chips, footer.
+    Kept in B Luxury gold everywhere: discount tags (-42%), rating stars, verified and Trade
+    Assurance ticks, chat icons, category icons, cart count, Install button, the business
+    type / city / country line and the "Shop all products" button.
+  * Store home (banner, tagline, categories, best sellers), Products (with category list and
+    search limited to that store), Company profile, Customized service, Reviews, Contact.
+  * Product pages, cart, checkout, orders, messages and account all stay inside the store's app
+    (shared pages are shown in the store's look at /<slug>/x/...). Shoppers sign in with the same
+    B Luxury account; the cart is shared with the main B Luxury cart.
+
+How a vendor app is installed (customers or the vendor)
+  The vendor app is a separate app with the store's name, logo and colour. Each store is its own
+  app: installing three stores gives three icons.
+  1. Open the store's app link: https://bluxury-apps.hasya7893828468.workers.dev/<slug>/
+     (Seller center -> My app, the dashboard share link, or the QR code all give this link).
+  2. Tap the gold "Install app" button in the store's top bar. Android/desktop install at once.
+     iPhone: Share -> Add to Home Screen.
+  3. If the person is inside the installed B Luxury app, the Install button opens real Chrome on
+     that exact page (an app cannot install another app from inside itself); tap Install there.
+  Why a second address (bluxury-apps...): links on the main address would open inside the
+  B Luxury app if it is installed. The second address makes shared store links open in Chrome,
+  where the store's own app can be installed. It forwards everything to the same server.
+
+Play Store (optional)
+  Seller center -> My app offers twa-manifest.json (for Google's Bubblewrap tool) and a
+  PWABuilder link. Building and signing the .aab and publishing needs a Google Play developer
+  account; the installable web app works without it.
+
+The seller app
+  Seller center -> Install: installs "B Luxury Seller" (opens straight to /seller). Same steps as
+  the shopper app.
+
+----------------------------------------------------------------------------------------------------
+B3. ADMIN
+----------------------------------------------------------------------------------------------------
+
+Two levels
+  * Main admin (super admin): created once from the command line (scripts/create-superadmin.mjs).
+    Console at /admin/main.
+  * Staff admins: register at /admin/register or are created by the main admin; a new staff admin
+    must be approved before they can sign in. Console at /admin.
+
+What the main admin sees (/admin/main)
+  * Businesses: pending, approved, rejected, suspended. Approve; reject with a reason; suspend;
+    reinstate; permanently delete (type the store slug to confirm).
+  * Admins: approve or reject staff admins, create admins, reset admin passwords, remove admins.
+  * Users: search buyers and vendors, suspend, reinstate, remove.
+  * Homepage banner: upload the B Luxury home banner image (old image is removed from storage).
+  * Audit log: every admin action with who, what and when.
+  * Alerts: live alert for every new business waiting for approval.
+
+What a staff admin sees (/admin)
+  * Overview numbers, vendors (verify, suspend), products, orders, categories (add, rename,
+    delete), audit log.
+
+Installing the admin app
+  Open /admin and tap "Install app" -> "B Luxury Admin" (opens straight to the console).
+
+----------------------------------------------------------------------------------------------------
+B4. NOTIFICATIONS (EVERYONE)
+----------------------------------------------------------------------------------------------------
+
+  * While a page or app is open: instant (about 0.1 s) pop-up, unread count in the title, number
+    on the app icon, and the orders / messages page refreshes itself.
+  * When the app is closed or the phone is locked (Web Push):
+      1. Tap "Turn on alerts" (Account -> Notifications), "Order alerts" (seller dashboard) or
+         "Turn on" in the one-time offer, then "Allow".
+      2. From then on new messages, orders, quotes and approvals arrive as phone notifications.
+         Tapping one opens the right page. Inside a vendor app the notification shows the store's
+         name and icon.
+      iPhone: only for apps added to the Home Screen (iOS 16.4+).
+      Signing out turns alerts off for that device.
+
+----------------------------------------------------------------------------------------------------
+B5. UPDATES (EVERYONE)
+----------------------------------------------------------------------------------------------------
+
+  * Nobody reinstalls anything. After every deploy an installed app shows a small bar
+    "New version available - Update". Tapping Update loads the new version.
+  * In the B Luxury app there is only one update button (for B Luxury), even when browsing stores.
+    A vendor app shows its own update button. In a normal browser tab updates apply quietly.
+
+
+====================================================================================================
+PART C - GETTING THE PROJECT ITSELF (CODE, DOCS, RUNNING, DEPLOYING)
+====================================================================================================
+
+Download the code
+    git clone https://github.com/hasyaramprakash7/B-Luxury-ecommerce-Alibaba-designed-website.git
+    cd B-Luxury-ecommerce-Alibaba-designed-website
+    npm install
+  (or GitHub -> Code -> Download ZIP)
+
+Documents in the repo
+  README.md                         how to start, deploy, feature list
+  docs/B-Luxury-Project-Guide.pdf   the illustrated guide (22 pages); its source is
+                                    docs/guide/B-Luxury-Project-Guide.html
+  docs/ARCHITECTURE.md, DATABASE.md, ROUTES.md, SECURITY.md, DEPLOYMENT.md, PWA-APPS.md,
+  docs/USER-GUIDES.md
+
+Run it on your computer (Windows PowerShell shown)
+    npm install
+    node scripts/seed.mjs                      # creates the local database and demo stores/products
+    node scripts/vapid-keys.mjs --dev          # Web Push keys for local use (.dev.vars)
+    npm run dev                                # http://localhost:8787
+  Create the main admin locally:
+    $env:SUPERADMIN_USERNAME="<name>"; $env:SUPERADMIN_PASSWORD="<long password>"
+    node scripts/create-superadmin.mjs --persist-to .wrangler/state
+
+Put it online (Cloudflare account needed)
+    npx wrangler login
+    node scripts/provision.mjs                 # first time: creates D1, KV, Queue, R2
+    npx wrangler d1 migrations apply bluxury-db --remote
+    node scripts/vapid-keys.mjs --remote       # first time: Web Push keys as secrets
+    npx wrangler deploy                        # main Worker
+    cd apps-worker; npx wrangler deploy; cd .. # vendor-app address (second Worker)
+    node scripts/create-superadmin.mjs --remote
+  GitHub Actions (.github/workflows/deploy.yml) type-checks and deploys every push to main when the
+  repository secrets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID are set.
+
+Back up the data
+    npx wrangler d1 export bluxury-db --remote --output backup.sql
+
+Tests
+    node test/smoke.mjs            # 14 end-to-end checks against a running server (BASE_URL=...)
+    node test/webpush.test.mjs     # Web Push encryption and signing self-test
+
+Secrets never go in the code: passwords, VAPID private key and API tokens live in Cloudflare
+Worker secrets or in .dev.vars (ignored by git).
+
+
+====================================================================================================
+PART D - FULL PROJECT GUIDE: HOW IT WORKS, ARCHITECTURE, CODE AND DESIGN
+====================================================================================================
+The 22 sections below are the same as docs/B-Luxury-Project-Guide.pdf (diagrams described in text).
+
+====================================================================================================
+1. WHAT B LUXURY IS
+====================================================================================================
+
+B Luxury is an online marketplace where many businesses (vendors) sell to buyers, modelled on
+Alibaba's B2B flows: minimum order quantities, tiered bulk prices, requests for quotation, supplier
+profiles and buyer–supplier chat. It has a luxury emerald-and-gold design and also works for
+ordinary retail (B2C) purchases.
+
+For buyers Search, compare, chat with suppliers, request quotes, buy with simulated escrow and track
+orders.
+For vendors A branded storefront at /<slug>/, a Seller center, and their own installable app with
+their logo.
+For the platform owner A main-admin console that approves businesses and staff admins, sets the home
+banner and audits every action.
+Everywhere Works in any browser and installs as an app on phones and computers, with no app store
+needed.
+
+Key ideas
+---------
+  * One codebase, many apps: the same Worker serves the marketplace, three marketplace apps
+    (Shopper, Seller, Admin) and an app for every vendor.
+  * Server-rendered: pages are built as HTML on Cloudflare's edge. They load fast on slow phones and
+    need almost no JavaScript.
+  * Nothing to manage: no servers, containers or databases to look after. Cloudflare runs and scales
+    everything.
+  * Approval first: a new business is invisible to the public until the main admin approves it.
+
+====================================================================================================
+2. HOW PEOPLE USE IT
+====================================================================================================
+
+Buyer journey
+-------------
+  1. Open the site or the installed B Luxury app. Browse categories, search or use AI search.
+  2. Open a product: choose variants and a quantity. The price follows the bulk tiers. Add to cart,
+     chat with the supplier, or add to the wishlist.
+  3. Sign up or sign in on the luxury sign-in page (icons, show/hide password).
+  4. Cart: lines are grouped by supplier, and each supplier becomes a separate order. The cart badge
+     in the header and bottom tabs shows the number of lines.
+  5. Checkout: address, shipping method, then payment into simulated escrow.
+  6. Orders: a timeline and tracking. Confirm receipt releases the escrow, and the buyer can then
+     leave a review.
+
+Seller journey
+--------------
+  1. Sign up as a business. The store link is created from the company name (for example /skyline-
+     watches/).
+  2. Wait for approval. Until then the store is hidden from the public, but the owner can preview
+     it.
+  3. Set up the store: logo, accent colour, home banner image, profile and certifications.
+  4. Add products with photos, price tiers, variants, MOQ, stock and lead time.
+  5. Handle orders, quotes and chats, and watch analytics.
+  6. Share the store link or QR code, or let customers install the store as its own app (Seller
+     center → My app).
+
+Main admin journey
+------------------
+  1. Sign in. Admin → Businesses shows pending businesses.
+  2. Approve, or reject with a reason. Suspend, reinstate or permanently remove any business.
+  3. Approve staff admins, create admins, reset admin passwords, manage users.
+  4. Set the B Luxury home banner (Admin → Homepage banner) and read the audit log.
+
+====================================================================================================
+3. SYSTEM ARCHITECTURE
+====================================================================================================
+
+Figure 1. Every client talks to one main Worker. The vendor-app address is a thin Worker that
+forwards to it.
+There is a single main Worker (src/index.ts). It renders every HTML page and serves the JSON API,
+image streaming, chat WebSockets, the queue consumer and the nightly cron job. Static files (CSS,
+JavaScript, icons, the service worker) come from the ASSETS binding.
+
+The apps-worker is a second, 30-line Worker on its own address. It forwards every request to the
+main Worker through a service binding, so it uses the same data, logins and pages. It exists because
+Chrome won't install a vendor app from inside the installed B Luxury app, or from an address the B
+Luxury app already covers. A separate address avoids both problems. Section 11 explains it.
+
+====================================================================================================
+4. CLOUDFLARE SERVICES
+====================================================================================================
+
+  - Service: Binding | What it does here
+  - Workers: – | All compute: Hono router, TypeScript, nodejs_compat
+  - Static assets: ASSETS | The public/ folder: CSS, JS, icons, logo, service worker, offline page
+  - D1: DB | All relational data: users, vendors, products, orders, chats, reviews…
+  - R2: MEDIA | Product and vendor images, served at /media/<key> with ETag, Range and long cache
+  - KV: KV | Sessions (30 days), rate limits, session-revocation stamps, cached categories, the home
+    banner (site:hero)
+  - Durable Objects: CART, CHAT, INVENTORY, NOTIFY | One cart per user or guest; one live chat room
+    per conversation; one stock lock per product; one live-notification hub per user
+  - Queues: EVENTS | Background work: notifications, sold counts, analytics, search indexing
+  - Workers AI: AI | AI-mode search, product description writer, query suggestions (falls back
+    gracefully)
+  - Analytics Engine: ANALYTICS | Event datapoints for tracking and orders
+  - Images: IMAGES | Resizes vendor logos into 192 px and 512 px PNG app icons
+  - Version metadata: CF_VERSION_METADATA | Deploy id stamped into sw.js, so every deploy triggers
+    the app Update button
+  - Cron Triggers: – | 03:00 UTC nightly: recompute ratings, trim old page views and dedupe rows,
+    refresh the category cache, delete uploaded images that were never saved
+  - Service binding: MAIN (apps-worker) | Lets the vendor-app address call the main Worker directly
+
+Durable Objects in detail
+-------------------------
+  - Class: Instance name | Job
+  - CartDO: u<userId> or a<cookie> | Add, set, remove, clear and merge lines. /priced recalculates
+    tier prices, MOQ and stock from D1 on every read, so client prices are never trusted. A guest
+    cart merges into the user's cart at sign-in.
+  - InventoryDO: p<productId> | Serialises reserve, release and commit so two buyers can't buy the
+    last unit
+  - ChatRoomDO: conv<id> | WebSocket Hibernation API: history, live messages, typing and presence.
+    Persists to D1.
+  - NotifyHubDO: u<userId> | Holds each signed-in user's open pages (WebSocket Hibernation API).
+    Every new notification is pushed to all of them instantly.
+
+====================================================================================================
+5. HOW A REQUEST IS HANDLED
+====================================================================================================
+
+  1. securityHeaders (src/middleware/security.ts): adds CSP, HSTS, nosniff, frame and referrer
+     policies, and blocks cross-origin POST/PUT/DELETE.
+  2. sessionMiddleware (src/middleware/session.ts): reads the bl_session cookie, loads the session
+     from KV and the user (and vendor) from D1, and sets c.var.user and c.var.csrf.
+  3. Route modules, in this order (the order matters, because the vendor store /:slug must come
+     last):
+
+  - #: Module | Handles | Routes
+  - 1: pwa.ts | Manifests, /sw.js, /offline, /apps | 4
+  - 2: media.ts | /media/*, /img/*, uploads | 3
+  - 3: auth.ts | Login, signup, logout, admin registration | 9
+  - 4: market.ts | Home, categories, search, product page, suppliers, compare, help | 14
+  - 5: buyer.ts | Cart, checkout, orders, wishlist, messages, RFQ, account, chat WebSocket | 35
+  - 6: api.ts | JSON API, AI mode, tracking, health | 8
+  - 7: admin.ts + admin-main.ts | Staff admin and main-admin console | 26
+  - 8: seller.ts | Seller center, My app, Play Store kit | 23
+  - 9: store.ts | Vendor storefront and vendor app /:slug/* | 15
+
+When no route matches, the handler serves a static asset (for GET/HEAD) or a 404 page.
+
+A vendor-app page, step by step
+-------------------------------
+  1. A shopper in the Skyline Watches app taps Cart, which goes to /skyline-watches/cart.
+  2. store.ts middleware resolve loads the vendor and checks it is approved and active (or that the
+     owner or an admin is previewing).
+  3. The route asks CartDO for priced groups and keeps only Skyline's group.
+  4. The page is rendered with the store chrome (storeBar and storeFooter): the vendor's logo,
+     search, menu and bottom tabs.
+  5. skinLinks() rewrites any link that would leave the store, such as /orders, into /skyline-
+     watches/x/orders, so navigation stays inside the app.
+
+Shared pages (orders, messages, account, login, checkout…) are reused through the /:slug/x/* proxy.
+It calls the normal route internally (getRoot().fetch), replaces the marketplace header and footer
+with the store's, brands the login page with the vendor, and filters lists with ?shop=<slug>.
+
+====================================================================================================
+6. CODE ORGANISATION
+====================================================================================================
+
+    .
+    ├─ wrangler.jsonc             Worker config and all bindings
+    ├─ apps-worker/               vendor-app address (index.js, wrangler.jsonc)
+    ├─ migrations/                D1 schema: 0001 init, 0002 admin/audit, 0003 approvals
+    ├─ seed/                      demo catalogue, SVG generators, photo list
+    ├─ scripts/                   seed, real-images, create-superadmin, make-icons,
+    │                             provision, deploy.ps1 / deploy.sh
+    ├─ public/
+    │  ├─ css/   app.css buyer.css seller.css store.css admin.css pwa.css
+    │  ├─ js/    market.js buyer.js seller.js pwa.js live.js
+    │  ├─ img/ icons/             logo, favicons, app icons
+    │  └─ sw.js offline.html      service worker and offline page
+    ├─ src/
+    │  ├─ index.ts                entry: middleware, route order, queue + cron exports
+    │  ├─ types.ts                Env bindings, SessionUser, AppEvent, usd()
+    │  ├─ middleware/             security.ts, session.ts
+    │  ├─ lib/                    auth (PBKDF2), session, html (escaping template),
+    │  │                          reserved slugs, approval, root (app handle),
+    │  │                          storeskin (vendor-app link rewriting),
+    │  │                          lettericon (PNG icon encoder),
+    │  │                          mediaclean (R2 clean-up), appsurl (share links)
+    │  ├─ routes/                 pwa media auth market buyer api admin admin-main
+    │  │                          seller store
+    │  ├─ views/                  layout.ts (page shell, store chrome), ui.ts
+    │  │                          (components, icons) + admin/ buyer/ seller/ store/
+    │  ├─ do/                     cart.ts chat.ts inventory.ts notify.ts pricing.ts
+    │  ├─ queue/index.ts          queue consumer and cron
+    │  └─ ai/index.ts             Workers AI helpers
+    ├─ test/smoke.mjs             end-to-end smoke test (14 checks)
+    └─ .github/workflows/         typecheck + deploy on push to main
+
+How the code is written
+-----------------------
+  * TypeScript and Hono: each file in src/routes/ is a small Hono app, mounted in index.ts. Handlers
+    read c.env (bindings) and c.var (user, csrf).
+  * Views are functions that return HTML: html`…` from src/lib/html.ts escapes every value
+    automatically. Raw HTML needs an explicit raw().
+  * One page shell: layout.ts builds <head>, header, footer and bottom navigation for four chromes:
+    market, seller, store and bare. Vendor pages pass a store option, which swaps in the vendor's
+    manifest, icon, title and chrome.
+  * Small vanilla JavaScript: progressive enhancement only, so pages work without it. market.js
+    handles the cart badge, tabs, gallery and theme; buyer.js handles chat and checkout; seller.js
+    handles the editors and uploads; pwa.js handles install, updates and offline; live.js handles
+    live notifications.
+  * Money is an integer number of US cents everywhere; usd() formats it. Times are UTC. IDs are
+    integers.
+  * SQL always uses bound parameters. Public queries include the visibility rule v.status='active'
+    AND v.approval_status='approved'.
+
+====================================================================================================
+7. DATA MODEL
+====================================================================================================
+
+  - Table: Contents
+  - users: Email, username, PBKDF2 hash and salt, role (buyer, vendor or admin), status, is_super
+    (main admin), last login, signup IP
+  - vendors: Slug (store URL), company profile, logo_key, banner_key (home banner), theme_color,
+    verified, trade assurance, ratings, status, approval_status
+  - categories: Tree through parent_id: 20 top-level categories plus sub-categories
+  - products + product_images, price_tiers, product_variants: Catalogue: base price, MOQ, unit,
+    stock, lead time, specs (JSON), photos (the first is the cover), tier prices, variant options
+  - orders, order_items, order_events: One order per buyer per vendor, with status flow pending →
+    paid → processing → shipped → delivered → completed; payment state; timeline
+  - rfqs, rfq_quotes: Buyer requests and one quote per vendor
+  - conversations, messages: Buyer–vendor chat
+  - wishlist, reviews, notifications, addresses: Buyer data
+  - page_views, audit_log, event_dedupe: Analytics, admin audit trail, queue idempotency
+
+Foreign keys are enforced, and deleting a vendor cascades to its catalogue. The complete schema is
+in migrations/ and docs/DATABASE.md.
+
+Data kept outside D1
+--------------------
+  - Where: Key | Contents
+  - KV: sess:<token> | Session: user id, CSRF token, created time
+  - KV: revoke:<uid> | Time after which old sessions are invalid
+  - KV: site:hero | B Luxury home banner: image key, headline, subtitle
+  - R2: vendors/<id>/…, admin/<uid>/… | Uploaded images
+  - Durable Objects: CartDO | Cart lines (product, variant, quantity)
+
+====================================================================================================
+8. MARKETPLACE FEATURES
+====================================================================================================
+
+  * Home: a hero banner (image, headline and subtitle set by the main admin), trust strip, category
+    icons, featured and new products, top suppliers.
+  * Categories: 20 categories with line icons and sub-categories.
+  * Search: products or suppliers, filtered by Trade Assurance, MOQ, verified supplier, rating,
+    price range, country and years in business, then sorted. AI mode uses Workers AI to understand a
+    plain-language request.
+  * Product page: gallery, variants, quantity with live tier pricing, MOQ and stock checks, specs,
+    reviews, supplier card, chat, inquiry, wishlist, and "More from this store".
+  * Compare up to four products side by side. Suppliers directory. Help pages.
+  * RFQ: a buyer posts a requirement, vendors send quotes, and the buyer accepts or rejects them.
+  * Apps page /apps: install cards for Shopper, Seller and Admin, with QR codes.
+
+====================================================================================================
+9. BUYER FEATURES
+====================================================================================================
+
+  * Sign-in and sign-up: a split luxury layout with an artwork panel, icon fields, show/hide
+    password and strength hints. Sign-in accepts email or username.
+  * Cart: stored in CartDO and grouped by supplier. Prices are recalculated on every view. The live
+    badge shows the number of lines in the header and bottom tabs. Guest carts merge at sign-in.
+  * Checkout: one supplier at a time; address book; shipping method; simulated escrow. Stock is
+    reserved through InventoryDO.
+  * Orders: timeline, tracking number, confirm receipt (releases escrow), refund request, review
+    after completion.
+  * Messages: live WebSocket chat with suppliers, with typing and online indicators. The bottom tab
+    bar stays visible in the chat screen.
+  * Wishlist, notifications, account settings and addresses.
+
+====================================================================================================
+10. SELLER CENTER
+====================================================================================================
+
+  - Page: What the seller does
+  - Dashboard: KPIs (products, orders, RFQs, inquiries, 7-day views), store link with copy, share,
+    WhatsApp and QR, approval status banner
+  - Products: Create and edit products: title, category, description, specs, MOQ, tiers, variants,
+    stock, lead time, multi-photo upload (drag and drop, first photo is the cover)
+  - Orders: Move orders through processing → shipped (tracking required) → delivered
+  - RFQ / Inquiries: Quote open requests and chat with buyers
+  - My store: Logo, accent colour, home banner image (the background of the vendor app's home
+    screen), profile, certifications
+  - Analytics: Views per day, top products
+  - My app: App link, QR code, PWABuilder link, downloadable twa-manifest.json and Bubblewrap steps
+    for building a Play Store .aab
+
+A new business stays pending: the public sees "awaiting approval" (no-index) while the owner can
+preview everything. If the business is rejected, the reason is shown and the seller can edit and
+resubmit.
+
+====================================================================================================
+11. VENDOR STOREFRONTS AND VENDOR APPS
+====================================================================================================
+
+Every approved vendor has a storefront at /<slug>/ that looks and works like the B Luxury app, but
+with only that vendor. It shows the vendor's logo and name, a search bar for the store, a top-right
+menu, and bottom tabs: Home · Categories · Messages · Cart · Account. The home page mirrors the B
+Luxury home: banner (the vendor's own image), trust strip, category icons and product grids.
+
+What makes it a separate app
+----------------------------
+  - Piece: Implementation
+  - Own manifest: /<slug>/manifest.webmanifest: id /<slug>/?app=store, scope /<slug>/, start
+    /<slug>/?source=pwa, standalone (no address bar)
+  - Own icon: /<slug>/icons/192.png and 512.png: the logo resized by the Images binding, or a
+    generated gold-ring letter icon (lettericon.ts, a dependency-free PNG encoder)
+  - Own service worker scope: /sw.js registered with scope /<slug>/, with its own update button
+  - Stays inside its scope: Store home is always /<slug>/ (with the slash). /<slug> redirects there,
+    so Chrome never shows its out-of-app address bar
+  - Vendor-only data: Cart, orders, messages and wishlist are filtered with ?shop=<slug>. Messages
+    opens the chat with this vendor directly
+  - Own colours: The top bar behind the search bar and the large home card use the colour the vendor
+    picks in Seller center → My store (darkened slightly only if white text would be hard to read).
+    Stores without a colour keep the B Luxury emerald.
+  - Banner strip: The banner image the vendor uploads shows in a strip right under the search bar on
+    the home screen (the main admin's banner does the same on the B Luxury home)
+  - Pull to refresh: On the home screen, pulling down from the top shows a small spinner and reloads
+    the page
+  - "Powered by B Luxury": Shown on the website only (.web-only), hidden inside the installed app
+
+Install flow
+------------
+  1. Chrome offers the install (beforeinstallprompt): one tap installs the vendor app.
+  2. Normal browser tab: the button waits up to about 2 seconds for Chrome's offer.
+  3. No offer: this happens inside the installed B Luxury app, or when the B Luxury app already
+     covers the address. The store opens on the vendor-app address bluxury-apps…/<slug>/?install=1.
+     Inside the B Luxury app this is done with a new-window link, which opens real Chrome on Android
+     (tested on a phone). Chrome then shows the Install bar.
+  4. iPhone: a guide shows Share → Add to Home Screen → Add.
+
+The vendor-app address (apps-worker)
+------------------------------------
+  * Forwards everything to the main Worker through a service binding.
+  * Never shows marketplace pages. /cart, /search, /login, /p/<id>, / and similar are redirected
+    into the vendor's own pages, based on the store the visitor came from. /admin and /seller go to
+    the main address.
+  * Pages there always use the vendor-only cart (html class vendor-scope).
+  * Share links use it. The store link, QR code, Share, WhatsApp and Email buttons in the Seller
+    dashboard give this address. A friend who has the B Luxury app installed therefore opens the
+    link in Chrome, not inside B Luxury, and can install the store's own app. Stores still awaiting
+    approval keep the main address so the owner can preview them.
+
+Cart rules
+----------
+  - Where the shopper is: Cart shows
+  - B Luxury website or app (including vendor stores browsed inside it): All vendors' items
+  - An installed vendor app: Only that vendor's items (icon, badge and Cart tab)
+
+====================================================================================================
+12. LIVE NOTIFICATIONS AND CHAT
+====================================================================================================
+
+Everything that concerns a user arrives on their open pages and apps at once, with no polling.
+
+Figure 2. A notification is stored in D1 and pushed through the user's hub to every page they have
+open.
+
+How a live notification works
+-----------------------------
+  1. Every signed-in page loads /js/live.js, which opens one WebSocket to /ws/notify. The Worker
+     checks the session and forwards it to that user's NotifyHubDO (u<userId>).
+  2. Whenever a notification row is written (new order, order shipped or delivered, refund request,
+     new message, quote, business approval), the same code calls pushLive(). The hub sends it to
+     every open socket. Locally this measured about 76 ms end to end.
+The page then shows:
+    * a toast with an Open button;
+    * the unread count in the tab title and on the app icon (where the phone supports app badges);
+    * a system notification when the app is in the background and the user allowed alerts. The page
+      offers this once, with "Turn on" or "Not now", and tapping the notification opens the right
+      page.
+  4. If the user is looking at their orders or messages list, that page refreshes itself, so a new
+     order appears without touching anything.
+  5. Inside a vendor app, notification links stay inside that app (/<slug>/x/…).
+  6. The socket reconnects by itself within a second when the phone wakes, the page becomes visible
+     or the network returns. Keep-alive pings are answered by Cloudflare without waking the hub.
+
+Chat
+----
+  * Instant bubbles: a sent message appears immediately (slightly faded). The server confirms it
+    with the same client id, usually within about 60 ms (measured locally), and the bubble turns
+    solid. A failed send is marked "not sent".
+  * No lost messages: messages typed while reconnecting wait in an outbox and go out as soon as the
+    connection is back. History reloads on reconnect without losing unsent bubbles.
+  * Fast server path: ChatRoomDO saves the message, delivers it to everyone in the room, then does
+    the slower work in the background: conversation timestamp, alerts for the other person, queue
+    event.
+  * If the other person isn't in the chat room, they get a live notification (above) and a stored
+    notification.
+
+Web Push: alerts when the app is closed
+---------------------------------------
+  * Turning it on: the user taps "Turn on alerts" (account page), "Order alerts" (seller dashboard)
+    or the one-time offer. live.js asks for permission, subscribes the device with the site's public
+    VAPID key and saves the subscription through POST /api/push/subscribe (signed-in, CSRF-checked,
+    https endpoints only) in the push_subscriptions table (migration 0004).
+  * Sending: pushLive() also calls pushToDevices() (src/lib/pushsend.ts). For every device of that
+    user it encrypts the message (RFC 8291, aes128gcm) and signs a VAPID token (RFC 8292, ES256)
+    with WebCrypto only (src/lib/webpush.ts, no libraries), then posts it to the browser's push
+    service (Google, Mozilla, Apple).
+  * On the device: the service worker's push handler shows the notification (vendor name and icon
+    inside a vendor app) and sets the app badge; tapping it opens the right page. When the app is
+    open, the live socket handles it and the page doesn't show a second alert.
+  * Clean-up: subscriptions the push service reports as gone (404/410) are deleted; signing out
+    removes the device's subscription.
+  * Keys: node scripts/vapid-keys.mjs --remote sets them as Worker secrets once.
+    test/webpush.test.mjs checks the signature and decrypts a real message like a device would.
+  * iPhone: works for apps added to the Home Screen (iOS 16.4 or newer).
+
+====================================================================================================
+SEARCH AND VENDOR COLOURS
+====================================================================================================
+
+  * Search as you type: market.js asks /suggest.json about 90 ms after the last key. Answers are
+    cached per query, and a newer keystroke cancels the older request. Matching words are shown in
+    bold, with photo and price. In a vendor app the box sends store=<slug>, so only that store's
+    products appear.
+  * Similar results: src/lib/search.ts splits the query into words (small words dropped, plurals
+    folded) and searches title, description, store name and category. The tiers are: every word,
+    then any word (best matches first), then close spellings (one wrong, missing, extra or swapped
+    letter, two for long words; checked in the Worker on a one-minute cached list of titles).
+    "wacth", "lether bag" and "smrt watch" all find products. The results page then says "similar
+    to" instead of "for".
+  * Vendor colours: vendorPalette() in layout.ts swaps every B Luxury green and gold shade for the
+    vendor's colour on every vendor page: top bar, search button, Add to cart, prices, price tiers,
+    chips, Install button, in light and dark mode.
+
+====================================================================================================
+13. IMAGES AND STORAGE CLEAN-UP
+====================================================================================================
+
+Images live in Cloudflare R2. Uploads get a new random name (vendors/<id>/<uuid>.jpg), so a new
+photo shows at once everywhere, with no stale cached copy. R2 is kept in step with the database
+(src/lib/mediaclean.ts):
+
+  - When: What is deleted from R2
+  - A product is edited and photos are removed or replaced: The photos no longer used
+  - A product is deleted (single or bulk): All of its photos. Products that already have orders are
+    archived instead of deleted, because the order records need them.
+  - A vendor replaces or removes the logo or home banner: The old logo or banner file
+  - The main admin replaces the B Luxury home banner: The old banner file
+  - The main admin removes a business: Every file of that business
+  - Nightly (cron): Uploads older than a day that were never saved into a product, store or banner
+
+A file is deleted only after checking that no product, logo, banner or homepage setting still uses
+it. Only uploaded files (vendors/…, admin/…) are ever touched. The clean-up runs in the background,
+so saving stays fast.
+
+Deleting products
+-----------------
+Seller center → Products offers Delete for a single product (on its edit page) and for a selection
+(bulk bar), next to Archive, Publish and Draft. The confirmation explains that the delete is
+permanent and that products with orders are archived instead.
+
+====================================================================================================
+14. ADMIN AND APPROVALS
+====================================================================================================
+
+  - Role: Permissions
+  - Guest: Browse approved stores, search, guest cart
+  - Buyer: Cart, checkout, orders, reviews (verified purchase), chat, RFQ, wishlist
+  - Vendor: Everything on its own data only (every id is checked for ownership). Hidden until
+    approved
+  - Staff admin: Moderate products, orders and categories; read the audit log. Cannot approve
+    businesses or manage admins
+  - Main admin (is_super): Everything, plus approve, reject, suspend, reinstate and remove
+    businesses; manage admins and users; homepage banner; demo logins; full audit
+
+Main-admin console (/admin/main)
+--------------------------------
+  * Overview: pending businesses and admins, vendors, buyers, orders, GMV.
+  * Businesses: approve, or reject with a reason; suspend or reinstate; permanently remove after
+    typing the slug to confirm. Removal deletes products, orders, chats, reviews, the owner account
+    and photos.
+  * Admins: approve, create (a temporary password is shown once), reset a password, suspend, remove.
+  * Homepage banner: upload the B Luxury home background image and set the headline and subtitle
+    (stored in KV site:hero).
+  * Users, Demo logins, Audit.
+
+Every admin action is written to audit_log and notifies the affected user.
+
+====================================================================================================
+15. INSTALLABLE APPS AND UPDATES
+====================================================================================================
+
+  - App: Manifest | Scope
+  - B Luxury (Shopper): /manifest/shopper.webmanifest | /
+  - B Luxury Seller: /manifest/seller.webmanifest | /seller
+  - B Luxury Admin: /manifest/admin.webmanifest | /admin
+  - Each vendor: /<slug>/manifest.webmanifest | /<slug>/
+
+Service worker
+--------------
+  * Precaches /offline and the core CSS, JS and icons.
+  * Public HTML is network-first with an offline fallback; CSS, JS and icons are stale-while-
+    revalidate; /media/* is cache-first (120-entry LRU).
+  * Never cached: non-GET requests, /api/*, /ws/*, account, cart, checkout, messages, seller and
+    admin pages.
+
+Updates without reinstalling
+----------------------------
+  1. Each deploy appends its version id to /sw.js, so browsers see a new worker.
+  2. The new worker waits. Inside an installed app, the page shows New version available → Update.
+  3. Tapping Update sends SKIP_WAITING, clears the page caches and reloads.
+  4. B Luxury app: a single update button for B Luxury. Stores browsed there use the main worker,
+     and stray per-store workers are removed.
+  5. Vendor app: its own update button. Browser tab: updates apply quietly.
+
+Play Store
+----------
+A vendor app can be wrapped as a Trusted Web Activity. Seller center → My app provides the twa-
+manifest.json for Bubblewrap and a PWABuilder link. Building and signing the .aab and publishing it
+needs a Google Play developer account.
+
+====================================================================================================
+16. SECURITY
+====================================================================================================
+
+  * Passwords: PBKDF2-SHA256 with 100,000 iterations and a 16-byte random salt (WebCrypto). Nobody
+    can read an existing password, not even the main admin.
+  * Rate limits: 8 failed logins per 15 minutes per IP and username; 10 signups per hour per IP.
+  * Sessions: a random token in an HttpOnly, Secure, SameSite=Lax cookie. Suspend, reset and remove
+    kill existing sessions through revoke:<uid>.
+  * CSRF: an origin check on every unsafe request, plus a per-session _csrf token on forms and an
+    X-CSRF-Token header on fetch requests.
+  * Output and input: auto-escaping HTML templates, bound SQL parameters and escaped LIKE wildcards.
+    Uploads are vendor or admin only, at most 5 MB, checked by magic bytes (JPEG, PNG, GIF and WebP
+    only; SVG is rejected).
+  * Headers: CSP (self only, no CDNs), X-Frame-Options, nosniff, Referrer-Policy, HSTS. Private
+    pages are no-store.
+  * Secrets: none in the repository. Passwords and keys stay in git-ignored local files and Worker
+    secrets.
+
+Before a real launch: change the main admin password to a long passphrase, add two-factor sign-in
+and email password reset, add Turnstile and WAF rate limits, connect a real payment provider
+(payments are simulated escrow), and remove the demo accounts.
+
+====================================================================================================
+17. DESIGN SYSTEM
+====================================================================================================
+
+  * Colours are sampled from the B Luxury logo: deep emerald (#033c2f, #0a5c4c) and gold (#b78d44,
+    #f1c56c) on white, with a light and dark theme switch.
+  * Serif headings with clean sans-serif body text. Line icons come from one SVG icon set in ui.ts.
+  * Responsive from 320 px phones to wide desktops. Phones get the app-style bottom tab bar, and
+    installed apps get safe-area padding and native-feeling touch behaviour.
+  * Vendors can set their own colour. Inside their store and app it replaces the brand colour on the
+    top bar, the search area, buttons and the large home card.
+
+====================================================================================================
+18. RUN IT LOCALLY
+====================================================================================================
+
+    # requirements: Node.js 20+, npm
+    git clone https://github.com/hasyaramprakash7/B-Luxury-ecommerce-Alibaba-designed-website.git
+    cd B-Luxury-ecommerce-Alibaba-designed-website
+    npm install
+    npm run db:migrate:local          # create local D1 tables
+    npm run db:seed:local             # demo vendors, products, images
+    $env:SUPERADMIN_USERNAME="<username>"; $env:SUPERADMIN_PASSWORD="<long password>"
+    node scripts/create-superadmin.mjs
+    npm run dev                       # http://localhost:8787
+
+Local data lives in .wrangler/state (git-ignored). Everything runs offline in Wrangler's local
+simulator, including D1, R2, KV, Durable Objects and Queues.
+
+====================================================================================================
+19. DEPLOY AND OPERATE
+====================================================================================================
+
+    npx wrangler login
+    node scripts/provision.mjs                      # first time: D1, KV, Queue, R2
+    npx wrangler d1 migrations apply bluxury-db --remote
+    npx wrangler deploy                             # main Worker
+    cd apps-worker; npx wrangler deploy; cd ..      # vendor-app address
+    node scripts/create-superadmin.mjs --remote     # with SUPERADMIN_* set
+
+  - Task: Command
+  - Live logs: npx wrangler tail
+  - Run SQL: npx wrangler d1 execute bluxury-db --remote --command "…"
+  - Back up the database: npx wrangler d1 export bluxury-db --remote --output backup.sql
+  - Roll back code: npx wrangler rollback
+  - Web Push keys (once): node scripts/vapid-keys.mjs --remote
+  - Optional demo secrets: npx wrangler secret put DEMO_PASSWORD
+
+CI/CD: .github/workflows/deploy.yml type-checks and deploys on every push to main. It needs the
+repository secrets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID.
+
+Custom domain: Cloudflare dashboard → Workers → the Worker → Domains & Routes. If you add one,
+update the address in apps-worker/index.js and the host swap in pwa.js and layout.ts.
+
+====================================================================================================
+20. TESTING
+====================================================================================================
+
+  * npm run typecheck: TypeScript checks across the whole project.
+  * npm test with BASE_URL set: 14 end-to-end smoke checks across the main buyer, seller, admin and
+    store flows (see test/smoke.mjs). They create throw-away @example.com accounts.
+  * Live checks run locally for this release: admin live alert 76 ms after a seller signs up; five
+    chat messages confirmed in about 62–64 ms each; ping answered; uploaded photo served, then
+    removed from R2 when its product was deleted.
+  * Manual phone checks: install the B Luxury app and a vendor app; check the cart rules, the
+    Messages tab, the update button and that no address bar appears.
+
+====================================================================================================
+21. EXTENDING THE PROJECT
+====================================================================================================
+
+  - To add…: Do this
+  - A page: Add app.get() in the matching src/routes/*.ts file and render with page() / layout(). If
+    it's a shared buyer page, add its path to SHARED in storeskin.ts so vendor apps reuse it.
+  - A table or column: Add a new migrations/000N_*.sql (additive only), apply it locally and
+    remotely, then deploy the code.
+  - A reserved word: Add it to src/lib/reserved.ts so no store can take that slug.
+  - A background job: Add an AppEvent type in types.ts, send it with EVENTS.send, and handle it in
+    src/queue/index.ts.
+  - Semantic search: Create a Vectorize index and add the VECTORS binding. The code already uses it
+    when present.
+  - Real payments: Replace the simulated escrow in buyer.ts checkout with a payment provider
+    (Stripe, Razorpay…) and webhooks.
+
+====================================================================================================
+22. LIMITATIONS AND NEXT STEPS
+====================================================================================================
+
+  * Payments are simulated. Connect a real payment provider before taking money.
+  * No email sending yet (password reset by email, order emails).
+  * Web Push alerts need the user to allow notifications on each device; on iPhone only after adding
+    the app to the Home Screen.
+  * iPhone can't install with one tap; Apple only allows Share → Add to Home Screen.
+  * Inside the installed B Luxury app, installing a vendor app needs Chrome. The button opens
+    Chrome, and the user taps Install there.
+  * Vendor apps on the Play Store need a Google Play developer account and review.
+  * Hardening items are listed in section 16.
+
+
+====================================================================================================
+PART E - FILE-BY-FILE CODE MAP
+====================================================================================================
+
+How the code fits together, in one line: a request reaches the Worker (src/index.ts) -> security
+and session middleware -> the matching route file (src/routes) reads/writes D1, KV, R2 or a
+Durable Object -> a view function (src/views) builds the HTML string -> the browser gets HTML plus
+small scripts (public/js) that add live features.
+
+Top level
+  wrangler.jsonc            Main Worker configuration: bindings (DB, KV, MEDIA, QUEUE, AI, VECTORS,
+                            IMAGES, Durable Objects CART/CHAT/INVENTORY/NOTIFY), cron, migrations.
+  package.json              Scripts (dev, typecheck, deploy, test) and dependencies (hono; dev:
+                            wrangler, typescript, workers-types, sharp for icon making).
+  tsconfig.json             TypeScript settings.
+  README.md                 How to start and deploy; feature list.
+  .dev.vars                 Local secrets (not in git).
+  .github/workflows/        deploy.yml: typecheck + deploy on every push to main.
+
+src/ (server code, TypeScript)
+  index.ts                  Entry point. Builds the Hono app, adds middleware, mounts every route
+                            file (store routes last, because /:slug catches everything), exports the
+                            Durable Object classes and the queue / cron handlers.
+  types.ts                  The Env type (all bindings and secrets), shared types, usd() formatter.
+  middleware/security.ts    Security headers and the CSRF origin check for form posts.
+  middleware/session.ts     Reads the session cookie (bl_session) from KV, puts the user and CSRF
+                            token on the request; pending/suspended accounts count as signed out.
+
+  routes/market.ts          Public marketplace: home, categories, search with filters, category
+                            pages, suppliers, product page (also used inside stores), compare,
+                            help pages, search-as-you-type (/suggest.json), category menu JSON.
+  routes/store.ts           Vendor storefronts /<slug>/...: home, products, profile, custom
+                            service, reviews, contact, categories, store cart, the vendor app's
+                            manifest and icons, and /<slug>/x/* which shows shared pages (login,
+                            checkout, orders, messages, account) in the store's look.
+  routes/buyer.ts           Cart, checkout, orders (confirm receipt, refunds), reviews, wishlist,
+                            messages and chat sockets, RFQ, account, notifications, live socket
+                            /ws/notify, Web Push subscribe/unsubscribe.
+  routes/seller.ts          Seller center: dashboard, products (add/edit/archive/delete, bulk),
+                            orders, RFQ quotes, inquiries, store settings, onboarding, analytics,
+                            My app (TWA files). Deletes unused photos from R2.
+  routes/admin-main.ts      Main admin: businesses (approve/reject/suspend/remove), admins, users,
+                            homepage banner, audit log.
+  routes/admin.ts           Staff admin console: overview, vendors, products, orders, categories.
+  routes/auth.ts            Sign in, sign up (buyer or business), admin registration, sign out,
+                            store address availability check.
+  routes/api.ts             JSON API: search (keyword or AI), AI product descriptions, categories,
+                            product details, tracking, health check; AI search page /ai.
+  routes/media.ts           Image upload to R2 (/api/upload) and image delivery with resizing
+                            (/media/*, /img/*).
+  routes/pwa.ts             App manifests (/manifest/shopper|seller|admin.webmanifest), service
+                            worker (/sw.js, stamped with the deploy version), offline page, /apps.
+
+  views/layout.ts           The page frame for every page: head, theme, headers (marketplace,
+                            store, seller, admin), footer, bottom tabs, install and update UI,
+                            vendorPalette() that applies a vendor's colour.
+  views/ui.ts               Shared building blocks: icons (inline SVG), category icons, product
+                            card, supplier card, stars, price tiers, breadcrumbs, pagination,
+                            empty states.
+  views/store/pages.ts      Storefront pages (home, products, profile, custom, contact, reviews,
+                            categories, unavailable store) and the vendor colour helpers.
+  views/buyer/*.ts          Cart and checkout, orders, account/notifications/wishlist, shared bits.
+  views/seller/*.ts         Seller center pages, product forms, dashboard, QR code generator.
+  views/admin/*.ts          Admin consoles and the home banner / pending-store pages.
+
+  lib/auth.ts               Password hashing (PBKDF2), sign-in checks.
+  lib/session.ts            Session create/read/revoke in KV.
+  lib/html.ts               Safe HTML templates (auto-escaping) - prevents script injection.
+  lib/search.ts             Word search: all words -> any word -> close spellings; ranking.
+  lib/approval.ts           Business approval rules, notify() and notifySupers() (stored + live).
+  lib/mediaclean.ts         Deletes R2 images nobody uses any more; nightly orphan sweep.
+  lib/webpush.ts            Web Push: VAPID signing and message encryption with WebCrypto.
+  lib/pushsend.ts           Sends a notification to every device a user turned alerts on for.
+  lib/storeskin.ts          Rewrites links/brand on shared pages shown inside a vendor app.
+  lib/appsurl.ts            Turns the main address into the vendor-app address.
+  lib/lettericon.ts         Makes PNG letter icons for stores without a logo.
+  lib/reserved.ts           Words that cannot be store addresses (admin, seller, cart...).
+  lib/root.ts               Site root / origin helpers.
+
+  do/cart.ts                CartDO: each signed-in user's cart, consistent across tabs.
+  do/chat.ts                ChatRoomDO: one per conversation; live messages, typing, online.
+  do/inventory.ts           InventoryDO: stock reservations so two buyers cannot buy the last item.
+  do/notify.ts              NotifyHubDO: one per user; pushes live notifications to every open
+                            page, and starts the Web Push send.
+  do/pricing.ts             Server-side cart pricing (tiers and MOQ from D1; never trusts prices
+                            sent by the browser).
+  queue/index.ts            Background jobs for events (user.signup, order.created, order.status,
+                            message.new, rfq.created, product.upsert -> AI search index), each safe
+                            to run twice; and the nightly cron (orphan image sweep, clean-ups).
+  ai/index.ts               Workers AI: query understanding, embeddings, semantic + keyword search,
+                            suggested searches, product description writer.
+
+public/ (files sent to the browser as they are)
+  css/app.css               The design system: colours, type, buttons, cards, header, product
+                            grid, search box, bottom tabs, dark mode.
+  css/store.css             Storefront look.   css/seller.css  Seller center.
+  css/admin.css             Admin consoles.    css/buyer.css   Cart, orders, chat.
+  css/pwa.css               Install button, update bar, iPhone install guide.
+  js/market.js              Menus, search-as-you-type, filters, gallery, tier price, cart badge,
+                            theme switch, pull-to-refresh.
+  js/buyer.js               Cart actions, checkout, live chat (instant bubbles, outbox, reconnect).
+  js/seller.js              Seller forms, image upload, bulk actions, share/QR.
+  js/live.js                Live notification socket, toasts, unread count, app badge, Web Push.
+  js/pwa.js                 Install button logic (incl. opening Chrome from inside the B Luxury
+                            app), service worker registration, update bar.
+  sw.js                     Service worker: caching, offline page, push notifications.
+  offline.html              Page shown when there is no connection.
+  icons/, img/              App icons and static images.
+
+apps-worker/ (second Worker = vendor-app address)
+  index.js                  Forwards every request to the main Worker. Sends pages of a store to
+                            that store's paths (/cart -> /<slug>/cart etc.) using the Referer, and
+                            sends admin/seller/main-site pages back to the main address.
+  wrangler.jsonc            Its configuration (service binding MAIN to the main Worker).
+
+migrations/ (database structure, applied in order)
+  0001_init.sql             Users, vendors, categories, products, images, price tiers, variants,
+                            carts, orders, reviews, RFQs and quotes, conversations and messages,
+                            notifications, wishlist, addresses, events.
+  0002_admin.sql            Admin roles, audit log.
+  0003_approvals.sql        Business and admin approval states.
+  0004_push.sql             push_subscriptions (one row per device with alerts on).
+
+scripts/
+  provision.mjs             Creates the Cloudflare resources and writes their ids.
+  seed.mjs                  Demo data for local use.
+  create-superadmin.mjs     Creates/updates the main admin (password never printed or saved).
+  vapid-keys.mjs            Makes Web Push keys (local file or Worker secrets).
+  make-icons.mjs            Builds app icon PNGs.
+  real-images.mjs           Replaces demo images with free stock photos.
+  deploy.ps1 / deploy.sh    Provision + migrate + deploy in one go.
+  rename-check.mjs          Fails if third-party brand names or placeholder ids leak into the code.
+
+test/
+  smoke.mjs                 End-to-end checks (pages, sign-up, cart, checkout, order, security).
+  webpush.test.mjs          Web Push crypto test against a mock push service.
+
+docs/                       Guides (see Part C).
+
+
+====================================================================================================
+PART F - EVERY WEB ADDRESS (ROUTE) THE SERVER ANSWERS
+====================================================================================================
+GET = open a page or data, POST = submit a form or action, ALL = any method. :id, :slug are
+placeholders. Pages also exist in the vendor-app skin under /<slug>/x/<page>.
+
+Public marketplace  (src/routes/market.ts)
+------------------------------------------
+  GET   /
+  GET   /categories
+  GET   /search
+  GET   /c/:slug
+  GET   /suppliers
+  GET   /p/:id/:slug?
+  GET   /compare
+  GET   /api/suggest
+  GET   /suggest.json
+  GET   /api/menu
+  GET   /menu.json
+  GET   /help
+  GET   /dropshipping
+  GET   /verified
+
+Vendor storefronts and vendor apps (/:slug = store address)  (src/routes/store.ts)
+----------------------------------------------------------------------------------
+  GET   /:slug
+  GET   /:slug/
+  GET   /:slug/products
+  GET   /:slug/products/:categorySlug
+  GET   /:slug/manifest.webmanifest
+  GET   /:slug/icons/:file
+  GET   /:slug/icon.svg
+  GET   /:slug/product/:id
+  GET   /:slug/cart
+  ALL   /:slug/x/*
+  GET   /:slug/categories
+  GET   /:slug/profile
+  GET   /:slug/contact
+  GET   /:slug/custom
+  GET   /:slug/reviews
+
+Shopper: cart, checkout, orders, chat, RFQ, account, live alerts  (src/routes/buyer.ts)
+---------------------------------------------------------------------------------------
+  GET   /cart
+  GET   /api/cart/count
+  POST  /api/cart/merge
+  POST  /cart/add
+  POST  /cart/update
+  POST  /cart/remove
+  POST  /cart/clear
+  GET   /checkout
+  POST  /checkout
+  GET   /orders
+  GET   /orders/:id
+  POST  /orders/:id/confirm
+  POST  /orders/:id/refund
+  POST  /reviews
+  GET   /wishlist
+  POST  /wishlist/toggle
+  GET   /messages/start
+  POST  /messages/start
+  GET   /messages
+  GET   /messages/:id
+  POST  /messages/:id/send
+  GET   /api/push/key
+  POST  /api/push/subscribe
+  POST  /api/push/unsubscribe
+  GET   /ws/notify
+  GET   /ws/chat/:id
+  GET   /rfq
+  GET   /rfq/new
+  POST  /rfq/new
+  GET   /rfq/:id
+  POST  /rfq/:id/quotes/:qid/accept
+  POST  /rfq/:id/quotes/:qid/reject
+  GET   /account
+  POST  /account/profile
+  POST  /account/password
+  POST  /account/address
+  POST  /account/address/:id/default
+  POST  /account/address/:id/delete
+  POST  /account/notifications/read
+
+Sign in / sign up  (src/routes/auth.ts)
+---------------------------------------
+  GET   /api/auth/check-slug
+  GET   /login
+  POST  /login
+  GET   /signup
+  POST  /signup
+  GET   /admin/register
+  POST  /admin/register
+  GET   /logout
+  POST  /logout
+
+Seller center  (src/routes/seller.ts)
+-------------------------------------
+  GET   /seller/app/twa-manifest.json
+  GET   /seller/app
+  GET   /seller
+  GET   /seller/products
+  POST  /seller/products/bulk
+  POST  /seller/products/:id/delete
+  POST  /seller/products/:id/archive
+  GET   /seller/products/new
+  POST  /seller/products/new
+  GET   /seller/products/:id/edit
+  POST  /seller/products/:id/edit
+  GET   /seller/orders
+  POST  /seller/orders/:id/status
+  GET   /seller/rfq
+  POST  /seller/rfq/:id/quote
+  GET   /seller/inquiries
+  GET   /seller/store
+  POST  /seller/store
+  GET   /seller/onboarding
+  POST  /seller/onboarding/1
+  POST  /seller/onboarding/2
+  POST  /seller/onboarding/3
+  POST  /seller/resubmit
+  GET   /seller/analytics
+
+Main admin  (src/routes/admin-main.ts)
+--------------------------------------
+  GET   /admin/main/homepage
+  POST  /admin/main/homepage
+  GET   /admin/main
+  GET   /admin/main/businesses
+  GET   /admin/main/businesses/:id
+  POST  /admin/main/businesses/:id/:action
+  GET   /admin/main/admins
+  GET   /admin/main/admins/new
+  POST  /admin/main/admins/new
+  POST  /admin/main/admins/:id/:action
+  GET   /admin/main/users
+  POST  /admin/main/users/:id/:action
+  GET   /admin/main/audit
+  GET   /admin/main/credentials
+
+Staff admin  (src/routes/admin.ts)
+----------------------------------
+  GET   /admin
+  GET   /admin/audit
+  GET   /admin/vendors
+  POST  /admin/vendors/:id/verify
+  POST  /admin/vendors/:id/suspend
+  GET   /admin/products
+  POST  /admin/products/:id/${verb}
+  GET   /admin/orders
+  GET   /admin/categories
+  POST  /admin/categories
+  POST  /admin/categories/:id/update
+  POST  /admin/categories/:id/delete
+
+JSON API and AI search  (src/routes/api.ts)
+-------------------------------------------
+  GET   /api/search
+  POST  /api/ai/describe
+  GET   /api/categories
+  GET   /api/products/:id
+  POST  /api/track
+  GET   /api/health/deep
+  ALL   /api/*
+  GET   /ai
+
+Images  (src/routes/media.ts)
+-----------------------------
+  GET   /media/*
+  GET   /img/*
+  POST  /api/upload
+
+Apps, service worker, offline  (src/routes/pwa.ts)
+--------------------------------------------------
+  GET   /manifest/<shopper|seller|admin>.webmanifest
+  GET   /manifest/<app>.webmanifest
+  GET   /sw.js
+  GET   /offline
+  GET   /apps
+
+
+====================================================================================================
+PART G - WORDS USED IN THIS DOCUMENT
+====================================================================================================
+
+  Vendor / seller / supplier   A business that sells on B Luxury. Has a store at /<slug>/.
+  Slug                         The store's short web name, e.g. skyline-watches.
+  MOQ                          Minimum order quantity.
+  Price tiers                  Lower unit price for bigger quantities.
+  RFQ                          Request for quotation: a buyer describes a need, suppliers quote.
+  Escrow                       Payment held until the buyer confirms receipt (simulated here).
+  Trade Assurance              Badge for suppliers whose orders are protected by escrow.
+  PWA                          Progressive Web App: a website that installs like an app.
+  Service worker               Small background script of a PWA: offline, caching, push, updates.
+  Manifest                     The file that gives an app its name, icon, colour and start page.
+  TWA                          Trusted Web Activity: a PWA packaged for the Google Play Store.
+  Web Push / VAPID             The standard way to send notifications to closed apps; VAPID keys
+                               prove the server's identity to the push service.
+  Worker                       Server code that runs on Cloudflare's network, close to the user.
+  D1 / KV / R2                 Cloudflare's SQL database / key-value store / file storage.
+  Durable Object               A single, consistent mini-server for one thing (a cart, a chat room,
+                               a product's stock, a user's live alerts).
+  Queue / cron                 Background jobs / scheduled jobs.
+  CSRF                         Attack where another site submits forms as you; blocked by tokens
+                               and origin checks.
+  Hono                         The small web framework the server is written with.
+
+---- end of document ----
