@@ -11,8 +11,9 @@ What this file covers
   PART E  File-by-file code map
   PART F  Every web address (route) the server answers
   PART G  Words used in this document
+  PART H  Sign-in, accounts, guest checkout, one account / one sign-in per app (detailed)
 
-Date: December 2026. Applies to the code on GitHub branch "main".
+Date: 3 December 2026 (updated with the new sign-in system). Applies to GitHub branch "main".
 
 
 ====================================================================================================
@@ -36,6 +37,10 @@ PART A - QUICK FACTS AND LINKS
     JavaScript files in the browser. No React, no build step for the browser code.
   * Three kinds of people use it: shoppers (buyers), vendors (sellers), and admins (main admin
     plus staff admins).
+  * Sign-in without passwords: WhatsApp, Google (live), fingerprint / Face ID (passkeys), plus the
+    classic email + password. Shoppers can also buy as a guest with no account. One account works
+    in every app; each vendor app keeps its own sign-in (see PART H).
+  * Privacy Policy: /privacy   Terms: /terms
   * Apps: there is nothing to download from an app store. Every app is a Progressive Web App (PWA):
     it installs straight from the browser in one tap (Android, Windows, Mac, Chromebook) or with
     Share -> Add to Home Screen (iPhone / iPad). Optional Play Store packaging is supported.
@@ -77,7 +82,12 @@ What a shopper sees
   * My orders: timeline and tracking; "Confirm receipt" releases the escrow; then review.
   * Messages: live chat with suppliers (messages appear instantly, typing and online indicators).
   * RFQ (request for quotation): describe what you need; suppliers send quotes; accept or reject.
-  * Wishlist, compare products, account (profile, password, addresses, notifications).
+  * Wishlist, compare products, account (profile, password, addresses, notifications, and
+    "Sign-in and security": ways in, passkeys, Add WhatsApp / Add Google).
+  * Sign in / sign up in one tap: Continue with WhatsApp, Continue with Google, Continue with
+    Fingerprint (Android) / Face ID (iPhone) / Touch ID (Mac) / Windows Hello, or email + password.
+  * Guest checkout: buy with no account; later orders made with the same WhatsApp number join the
+    account automatically.
   * Live alerts: new message, order shipped/delivered, quote received - as a pop-up in the page,
     an unread number in the title and app icon, and a phone notification.
 
@@ -129,7 +139,9 @@ What the vendor's customers see: the storefront /<slug>/ (and the vendor app)
     search limited to that store), Company profile, Customized service, Reviews, Contact.
   * Product pages, cart, checkout, orders, messages and account all stay inside the store's app
     (shared pages are shown in the store's look at /<slug>/x/...). Shoppers sign in with the same
-    B Luxury account; the cart is shared with the main B Luxury cart.
+    B Luxury account; the cart is shared with the main B Luxury cart (the store shows only its
+    own items). Each vendor app has its OWN sign-in: signing out of one store's app leaves the
+    others signed in, and another store's sign-in page offers one-tap "Continue as <name>".
 
 How a vendor app is installed (customers or the vendor)
   The vendor app is a separate app with the store's name, logo and colour. Each store is its own
@@ -246,10 +258,14 @@ Back up the data
 
 Tests
     node test/smoke.mjs            # 14 end-to-end checks against a running server (BASE_URL=...)
+    node test/auth.test.mjs        # 14 sign-in / guest checkout checks (BASE_URL=...)
+    node test/perstore.test.mjs <storeA> <storeB>   # 9 checks: one sign-in per vendor app
     node test/webpush.test.mjs     # Web Push encryption and signing self-test
 
-Secrets never go in the code: passwords, VAPID private key and API tokens live in Cloudflare
-Worker secrets or in .dev.vars (ignored by git).
+Secrets never go in the code: passwords, VAPID private key, Google / WhatsApp keys and API tokens
+live in Cloudflare Worker secrets or in .dev.vars (ignored by git). .dev.vars.example lists them.
+On this computer Wrangler needs "node --use-system-ca node_modules/wrangler/bin/wrangler.js ..."
+because an antivirus / proxy replaces web certificates (see PART H, H11).
 
 
 ====================================================================================================
@@ -344,8 +360,9 @@ Luxury app already covers. A separate address avoids both problems. Section 11 e
   - Static assets: ASSETS | The public/ folder: CSS, JS, icons, logo, service worker, offline page
   - D1: DB | All relational data: users, vendors, products, orders, chats, reviews…
   - R2: MEDIA | Product and vendor images, served at /media/<key> with ETag, Range and long cache
-  - KV: KV | Sessions (30 days), rate limits, session-revocation stamps, cached categories, the home
-    banner (site:hero)
+  - KV: KV | Sessions (90 days, renewed while used), rate limits, session-revocation stamps,
+    sign-in state (oauth:, handoff:, passkey challenges), cached categories, the home banner
+    (site:hero)
   - Durable Objects: CART, CHAT, INVENTORY, NOTIFY | One cart per user or guest; one live chat room
     per conversation; one stock lock per product; one live-notification hub per user
   - Queues: EVENTS | Background work: notifications, sold counts, analytics, search indexing
@@ -378,8 +395,9 @@ Durable Objects in detail
 
   1. securityHeaders (src/middleware/security.ts): adds CSP, HSTS, nosniff, frame and referrer
      policies, and blocks cross-origin POST/PUT/DELETE.
-  2. sessionMiddleware (src/middleware/session.ts): reads the bl_session cookie, loads the session
-     from KV and the user (and vendor) from D1, and sets c.var.user and c.var.csrf.
+  2. sessionMiddleware (src/middleware/session.ts): reads the session cookie (bl_session on the main
+     address, bl_s_<store> inside a vendor app - PART H7), loads the session from KV and the user
+     (and vendor) from D1, and sets c.var.user and c.var.csrf.
   3. Route modules, in this order (the order matters, because the vendor store /:slug must come
      last):
 
@@ -387,7 +405,9 @@ Durable Objects in detail
   - 1: pwa.ts | Manifests, /sw.js, /offline, /apps | 4
   - 2: media.ts | /media/*, /img/*, uploads | 3
   - 3: auth.ts | Login, signup, logout, admin registration | 9
-  - 4: market.ts | Home, categories, search, product page, suppliers, compare, help | 14
+  - 3b: signin.ts | WhatsApp, Google, LinkedIn, passkeys, hand-off, "Continue as" (PART H) | 17
+  - 4: market.ts | Home, categories, search, product page, suppliers, compare, help, privacy,
+    terms | 16
   - 5: buyer.ts | Cart, checkout, orders, wishlist, messages, RFQ, account, chat WebSocket | 35
   - 6: api.ts | JSON API, AI mode, tracking, health | 8
   - 7: admin.ts + admin-main.ts | Staff admin and main-admin console | 26
@@ -418,13 +438,14 @@ with the store's, brands the login page with the vendor, and filters lists with 
     .
     ├─ wrangler.jsonc             Worker config and all bindings
     ├─ apps-worker/               vendor-app address (index.js, wrangler.jsonc)
-    ├─ migrations/                D1 schema: 0001 init, 0002 admin/audit, 0003 approvals
+    ├─ migrations/                D1 schema: 0001 init, 0002 admin/audit, 0003 approvals,
+    │                             0004 push, 0005 unified sign-in, 0006 link sign-in
     ├─ seed/                      demo catalogue, SVG generators, photo list
     ├─ scripts/                   seed, real-images, create-superadmin, make-icons,
     │                             provision, deploy.ps1 / deploy.sh
     ├─ public/
     │  ├─ css/   app.css buyer.css seller.css store.css admin.css pwa.css
-    │  ├─ js/    market.js buyer.js seller.js pwa.js live.js
+    │  ├─ js/    market.js buyer.js seller.js pwa.js live.js auth.js inapp.js
     │  ├─ img/ icons/             logo, favicons, app icons
     │  └─ sw.js offline.html      service worker and offline page
     ├─ src/
@@ -435,15 +456,17 @@ with the store's, brands the login page with the vendor, and filters lists with 
     │  │                          reserved slugs, approval, root (app handle),
     │  │                          storeskin (vendor-app link rewriting),
     │  │                          lettericon (PNG icon encoder),
-    │  │                          mediaclean (R2 clean-up), appsurl (share links)
-    │  ├─ routes/                 pwa media auth market buyer api admin admin-main
-    │  │                          seller store
+    │  │                          mediaclean (R2 clean-up), appsurl (share links),
+    │  │                          identity (accounts + ways in), search, webpush, pushsend
+    │  ├─ routes/                 pwa media auth signin market buyer api admin
+    │  │                          admin-main seller store
     │  ├─ views/                  layout.ts (page shell, store chrome), ui.ts
     │  │                          (components, icons) + admin/ buyer/ seller/ store/
     │  ├─ do/                     cart.ts chat.ts inventory.ts notify.ts pricing.ts
     │  ├─ queue/index.ts          queue consumer and cron
     │  └─ ai/index.ts             Workers AI helpers
-    ├─ test/smoke.mjs             end-to-end smoke test (14 checks)
+    ├─ test/                      smoke.mjs (14), auth.test.mjs (14), perstore.test.mjs (9),
+    │                             webpush.test.mjs
     └─ .github/workflows/         typecheck + deploy on push to main
 
 How the code is written
@@ -482,6 +505,10 @@ How the code is written
   - conversations, messages: Buyer–vendor chat
   - wishlist, reviews, notifications, addresses: Buyer data
   - page_views, audit_log, event_dedupe: Analytics, admin audit trail, queue idempotency
+  - push_subscriptions: One row per device with phone alerts turned on
+  - auth_identities, user_passkeys, wa_logins: Ways into an account (Google / WhatsApp / LinkedIn),
+    fingerprint / Face ID public keys, WhatsApp sign-in codes (PART H13)
+  - users.verified_phone, orders.guest_token / guest_phone: WhatsApp-verified phone; guest orders
 
 Foreign keys are enforced, and deleting a vendor cascades to its catalogue. The complete schema is
 in migrations/ and docs/DATABASE.md.
@@ -489,7 +516,8 @@ in migrations/ and docs/DATABASE.md.
 Data kept outside D1
 --------------------
   - Where: Key | Contents
-  - KV: sess:<token> | Session: user id, CSRF token, created time
+  - KV: sess:<token> | Session: user id, CSRF token, created and last-renewed time (90 days)
+  - KV: oauth:<state>, handoff:<t>, pk_*:<id> | Short-lived sign-in state (1-10 minutes)
   - KV: revoke:<uid> | Time after which old sessions are invalid
   - KV: site:hero | B Luxury home banner: image key, headline, subtitle
   - R2: vendors/<id>/…, admin/<uid>/… | Uploaded images
@@ -515,8 +543,11 @@ Data kept outside D1
 9. BUYER FEATURES
 ====================================================================================================
 
-  * Sign-in and sign-up: a split luxury layout with an artwork panel, icon fields, show/hide
-    password and strength hints. Sign-in accepts email or username.
+  * Sign-in and sign-up: a split luxury layout with an artwork panel. One-tap buttons first
+    (WhatsApp, Google, the device's fingerprint / Face ID), then the email / username + password
+    form. Full details in PART H.
+  * Guest checkout: no account needed; guest orders are private to the browser and join the
+    account later through the WhatsApp number (PART H5).
   * Cart: stored in CartDO and grouped by supplier. Prices are recalculated on every view. The live
     badge shows the number of lines in the header and bottom tabs. Guest carts merge at sign-in.
   * Checkout: one supplier at a time; address book; shipping method; simulated escrow. Stock is
@@ -605,6 +636,13 @@ Cart rules
   - Where the shopper is: Cart shows
   - B Luxury website or app (including vendor stores browsed inside it): All vendors' items
   - An installed vendor app: Only that vendor's items (icon, badge and Cart tab)
+
+Sign-in rules
+-------------
+  - One account everywhere; each vendor app has its own sign-in on the phone (cookie
+    bl_s_<slug>). Signing out of one store leaves the others signed in. Another store's sign-in
+    page offers "Continue as <name>". Google sign-in started in a vendor app comes back into that
+    store. Details: PART H7-H9.
 
 ====================================================================================================
 12. LIVE NOTIFICATIONS AND CHAT
@@ -778,8 +816,11 @@ needs a Google Play developer account.
   * Passwords: PBKDF2-SHA256 with 100,000 iterations and a 16-byte random salt (WebCrypto). Nobody
     can read an existing password, not even the main admin.
   * Rate limits: 8 failed logins per 15 minutes per IP and username; 10 signups per hour per IP.
-  * Sessions: a random token in an HttpOnly, Secure, SameSite=Lax cookie. Suspend, reset and remove
-    kill existing sessions through revoke:<uid>.
+  * Sessions: a random token in an HttpOnly, Secure, SameSite=Lax cookie, 90 days and renewed
+    while used; a separate one per vendor app. Suspend, reset and remove kill existing sessions
+    through revoke:<uid>.
+  * Passwordless sign-in: WhatsApp (Meta-signed webhook), Google / LinkedIn (state + PKCE +
+    browser binding), passkeys (public keys only). See PART H10.
   * CSRF: an origin check on every unsafe request, plus a per-session _csrf token on forms and an
     X-CSRF-Token header on fetch requests.
   * Output and input: auto-escaping HTML templates, bound SQL parameters and escaped LIKE wildcards.
@@ -791,7 +832,7 @@ needs a Google Play developer account.
     secrets.
 
 Before a real launch: change the main admin password to a long passphrase, add two-factor sign-in
-and email password reset, add Turnstile and WAF rate limits, connect a real payment provider
+for admins and email password reset, add Turnstile and WAF rate limits, connect a real payment provider
 (payments are simulated escrow), and remove the demo accounts.
 
 ====================================================================================================
@@ -855,6 +896,10 @@ update the address in apps-worker/index.js and the host swap in pwa.js and layou
   * npm run typecheck: TypeScript checks across the whole project.
   * npm test with BASE_URL set: 14 end-to-end smoke checks across the main buyer, seller, admin and
     store flows (see test/smoke.mjs). They create throw-away @example.com accounts.
+  * test/auth.test.mjs (14 checks) and test/perstore.test.mjs (9 checks): sign-in, guest checkout,
+    WhatsApp webhook, passkeys, one sign-in per vendor app (PART H14). All pass.
+  * Live checks (December 2026): Google sign-in inside a vendor app returns to that store; sign in
+    -> sign out -> sign in again works; signing out of one store leaves another signed in.
   * Live checks run locally for this release: admin live alert 76 ms after a seller signs up; five
     chat messages confirmed in about 62–64 ms each; ping answered; uploaded photo served, then
     removed from R2 when its product was deleted.
@@ -890,6 +935,7 @@ update the address in apps-worker/index.js and the host swap in pwa.js and layou
   * Inside the installed B Luxury app, installing a vendor app needs Chrome. The button opens
     Chrome, and the user taps Install there.
   * Vendor apps on the Play Store need a Google Play developer account and review.
+  * WhatsApp sign-in is built but waits for a WhatsApp Business number and Meta keys (PART H15).
   * Hardening items are listed in section 16.
 
 
@@ -918,8 +964,9 @@ src/ (server code, TypeScript)
                             Durable Object classes and the queue / cron handlers.
   types.ts                  The Env type (all bindings and secrets), shared types, usd() formatter.
   middleware/security.ts    Security headers and the CSRF origin check for form posts.
-  middleware/session.ts     Reads the session cookie (bl_session) from KV, puts the user and CSRF
-                            token on the request; pending/suspended accounts count as signed out.
+  middleware/session.ts     Reads the session cookie (bl_session, or bl_s_<store> in a vendor app)
+                            from KV, puts the user and CSRF token on the request; pending/suspended
+                            accounts count as signed out.
 
   routes/market.ts          Public marketplace: home, categories, search with filters, category
                             pages, suppliers, product page (also used inside stores), compare,
@@ -937,8 +984,12 @@ src/ (server code, TypeScript)
   routes/admin-main.ts      Main admin: businesses (approve/reject/suspend/remove), admins, users,
                             homepage banner, audit log.
   routes/admin.ts           Staff admin console: overview, vendors, products, orders, categories.
-  routes/auth.ts            Sign in, sign up (buyer or business), admin registration, sign out,
-                            store address availability check.
+  routes/auth.ts            Sign-in and sign-up pages (one-tap buttons + password form, device-
+                            named fingerprint / Face ID button, "Continue as" in vendor apps), admin
+                            registration, sign out, store address availability check.
+  routes/signin.ts          Passwordless sign-in: WhatsApp codes + Meta webhook, Google / LinkedIn
+                            (OpenID Connect, PKCE), hand-off between addresses, passkeys (sign up,
+                            sign in, turn on, remove), "Continue as", /health sign-in status.
   routes/api.ts             JSON API: search (keyword or AI), AI product descriptions, categories,
                             product details, tracking, health check; AI search page /ai.
   routes/media.ts           Image upload to R2 (/api/upload) and image delivery with resizing
@@ -959,7 +1010,10 @@ src/ (server code, TypeScript)
   views/admin/*.ts          Admin consoles and the home banner / pending-store pages.
 
   lib/auth.ts               Password hashing (PBKDF2), sign-in checks.
-  lib/session.ts            Session create/read/revoke in KV.
+  lib/session.ts            Session create/read/renew/revoke in KV; picks the store's own sign-in
+                            inside a vendor app (appStore, otherAppSession).
+  lib/identity.ts           Accounts and ways in: find-or-create, linking, guest-order linking,
+                            phone normalising, safe return paths, hand-off tokens.
   lib/html.ts               Safe HTML templates (auto-escaping) - prevents script injection.
   lib/search.ts             Word search: all words -> any word -> close spellings; ranking.
   lib/approval.ts           Business approval rules, notify() and notifySupers() (stored + live).
@@ -996,6 +1050,10 @@ public/ (files sent to the browser as they are)
   js/buyer.js               Cart actions, checkout, live chat (instant bubbles, outbox, reconnect).
   js/seller.js              Seller forms, image upload, bulk actions, share/QR.
   js/live.js                Live notification socket, toasts, unread count, app badge, Web Push.
+  js/auth.js                WhatsApp code + polling, passkeys (sign up / sign in / turn on), the
+                            one-time "Turn on fingerprint / Face ID" offer.
+  js/inapp.js               Detects Instagram / Facebook / LinkedIn in-app browsers and offers
+                            "Open in Chrome / Safari".
   js/pwa.js                 Install button logic (incl. opening Chrome from inside the B Luxury
                             app), service worker registration, update bar.
   sw.js                     Service worker: caching, offline page, push notifications.
@@ -1015,6 +1073,9 @@ migrations/ (database structure, applied in order)
   0002_admin.sql            Admin roles, audit log.
   0003_approvals.sql        Business and admin approval states.
   0004_push.sql             push_subscriptions (one row per device with alerts on).
+  0005_unified_auth.sql     verified_phone, auth_identities, user_passkeys, wa_logins, guest
+                            columns on orders.
+  0006_link_signin.sql      wa_logins.link_user ("Add WhatsApp" to an account).
 
 scripts/
   provision.mjs             Creates the Cloudflare resources and writes their ids.
@@ -1028,6 +1089,8 @@ scripts/
 
 test/
   smoke.mjs                 End-to-end checks (pages, sign-up, cart, checkout, order, security).
+  auth.test.mjs             Sign-in, guest checkout, WhatsApp, passkeys, linking, hand-off.
+  perstore.test.mjs         One sign-in per vendor app and "Continue as".
   webpush.test.mjs          Web Push crypto test against a mock push service.
 
 docs/                       Guides (see Part C).
@@ -1053,6 +1116,8 @@ Public marketplace  (src/routes/market.ts)
   GET   /api/menu
   GET   /menu.json
   GET   /help
+  GET   /privacy
+  GET   /terms
   GET   /dropshipping
   GET   /verified
 
@@ -1115,6 +1180,26 @@ Shopper: cart, checkout, orders, chat, RFQ, account, live alerts  (src/routes/bu
   POST  /account/address/:id/default
   POST  /account/address/:id/delete
   POST  /account/notifications/read
+
+Passwordless sign-in  (src/routes/signin.ts) - explained in PART H12
+---------------------------------------------------------------------
+  POST  /auth/whatsapp/start
+  GET   /auth/whatsapp/poll
+  GET   /api/webhooks/whatsapp-auth
+  POST  /api/webhooks/whatsapp-auth
+  GET   /auth/google
+  GET   /auth/linkedin
+  GET   /auth/google/callback
+  GET   /auth/linkedin/callback
+  GET   /auth/handoff
+  POST  /auth/continue
+  POST  /auth/passkey/register/options
+  POST  /auth/passkey/register/verify
+  POST  /auth/passkey/login/options
+  POST  /auth/passkey/login/verify
+  POST  /auth/passkey/signup/options
+  POST  /auth/passkey/signup/verify
+  POST  /auth/passkey/:id/delete
 
 Sign in / sign up  (src/routes/auth.ts)
 ---------------------------------------
@@ -1238,5 +1323,326 @@ PART G - WORDS USED IN THIS DOCUMENT
   CSRF                         Attack where another site submits forms as you; blocked by tokens
                                and origin checks.
   Hono                         The small web framework the server is written with.
+  Passkey                      Sign-in with the phone's own lock (fingerprint, Face ID, Windows
+                               Hello). The server keeps only a public key.
+  OAuth / OpenID Connect       The standard "Continue with Google / LinkedIn" sign-in.
+  PKCE                         An extra one-time secret that stops a stolen Google code being used.
+  Webhook                      An address Meta calls to deliver incoming WhatsApp messages.
+  Guest checkout               Buying without an account.
+  Session / cookie             The proof, kept in the browser, that a person is signed in.
+  Redirect URI                 The return address Google is allowed to send people back to.
+
+====================================================================================================
+PART H - SIGN-IN, ACCOUNTS, GUEST CHECKOUT AND THE ONE-ACCOUNT / ONE-APP RULES (DETAILED)
+====================================================================================================
+Everything in this part was added in December 2026 (commits after "1a74ac7"). Code:
+src/routes/signin.ts, src/routes/auth.ts, src/lib/identity.ts, src/lib/session.ts,
+src/middleware/session.ts, public/js/auth.js, public/js/inapp.js, migrations 0005 and 0006.
+
+H1. THE IDEA IN ONE PARAGRAPH
+-----------------------------
+Shoppers never need a password. They can buy without an account (guest checkout), or sign in
+with one tap: WhatsApp, Google, or the phone's own fingerprint / Face ID (a "passkey"). The
+classic email / username + password form is still there underneath for anyone who wants it.
+Whatever way they use, there is ONE B Luxury account per person. That one account works in the
+main B Luxury app and in every vendor app. Each vendor app keeps its OWN sign-in on the phone,
+so signing out of one store's app never signs the person out of the others.
+
+H2. WHAT THE SIGN-IN AND SIGN-UP PAGES SHOW
+-------------------------------------------
+Both pages (/login and /signup, and inside a vendor app /<slug>/x/login and /<slug>/x/signup):
+
+  1. "Continue as <name>"  (vendor apps only, and only when this phone is already signed in to a
+     different store's app - see H7). One tap, nothing else.
+  2. Continue with WhatsApp           (green button)
+  3. Continue with Google             (white button with the Google "G")
+  4. Continue with <device lock>      ONE button whose name matches the device:
+        iPhone / iPad  -> Face ID
+        Android        -> Fingerprint
+        Mac            -> Touch ID
+        Windows        -> Windows Hello
+        anything else  -> Fingerprint / Face ID
+     It uses whatever lock the phone actually has, so a phone with both only needs one button.
+  5. Continue with LinkedIn           (only shown once LinkedIn keys are set)
+  6. "or sign in with your email / username and password" - the normal form, always visible.
+  7. "By continuing you agree to the Terms and Privacy Policy" (links to /terms and /privacy).
+
+On the sign-up page the same buttons say "Sign up with ...". "Sign up with Fingerprint / Face ID"
+creates an account from the phone lock alone: no email, phone number or password needed.
+
+If WhatsApp or Google keys are not set yet, the button is still shown but says, when tapped,
+"WhatsApp sign-in is coming soon. For now use Fingerprint, Face ID or your password." This lets
+the page look complete before every key is configured.
+
+Inside Instagram / Facebook / LinkedIn / TikTok in-app browsers (detected by public/js/inapp.js),
+Google, LinkedIn and fingerprint do not work (those browsers block them). There a bar at the top
+offers "Open in Chrome" (Android) or explains Share -> Open in Safari (iPhone), and only WhatsApp
+and password are shown.
+
+H3. EACH SIGN-IN METHOD, STEP BY STEP
+-------------------------------------
+A) WhatsApp (inbound message - free, no SMS costs, no code typed by the user)
+   1. Tap Continue with WhatsApp. The server (POST /auth/whatsapp/start) makes a short code like
+      "BLX-123456", stores it in the D1 table wa_logins for 5 minutes, and returns a wa.me link.
+   2. The page shows the code and "Open WhatsApp and send". WhatsApp opens with the message
+      already typed to the B Luxury login number. The person taps Send.
+   3. Meta delivers the message to the webhook POST /api/webhooks/whatsapp-auth. The server checks
+      Meta's signature (HMAC-SHA256 with the app secret), finds the code, and records the
+      sender's phone number as VERIFIED (a person can only send from their own WhatsApp).
+   4. The page asks every 2 seconds (GET /auth/whatsapp/poll) and immediately when the person comes
+      back from WhatsApp. When the code is verified it signs in and goes to the page they wanted.
+   5. The phone number finds the account (users.verified_phone), or creates a new one. Any guest
+      orders placed with that phone are moved into the account automatically.
+   Safety: codes are single use, expire in 5 minutes, are bound to the browser that asked for
+   them (a random nonce cookie), and are rate limited (12 starts per 10 minutes per network).
+   Codes are kept in D1, not KV, because KV can show an old value for up to a minute.
+   STATUS: code finished and tested. Not switched on yet - waiting for the Meta (WhatsApp
+   Business) number and keys. Needed secrets: WHATSAPP_LOGIN_NUMBER, WHATSAPP_APP_SECRET,
+   WHATSAPP_VERIFY_TOKEN. The webhook to register in Meta:
+   https://bluxury-ecommerce-website.hasya7893828468.workers.dev/api/webhooks/whatsapp-auth
+   (subscribe to "messages"; the Meta app must be published / Live).
+
+B) Google (and LinkedIn - same code path, "OpenID Connect")
+   1. Tap Continue with Google. GET /auth/google makes a random "state" and a PKCE code challenge,
+      saves them in KV (oauth:<state>, 10 minutes) with where to return, and sets a short browser
+      cookie (bl_oa) so the sign-in can only finish in this same browser.
+   2. Google's account chooser opens. The person picks an account.
+   3. Google sends them back to /auth/google/callback?code=...&state=... The server exchanges the
+      code (with the client secret and the PKCE verifier) for an ID token, checks it is from
+      Google, for our client, not expired, and reads the Google user id ("sub"), email, whether
+      the email is verified, and the name.
+   4. The Google id finds the account (table auth_identities), or a verified email that already
+      has an account links to it, or a new account is created.
+   Return address: a sign-in started on the main address comes back to the main address; a
+   sign-in started in a vendor app comes back to the VENDOR-APP address and straight into that
+   store (its home, or its own Account page). This matters on Android: a link to the main address
+   would open the installed main B Luxury app instead of the vendor app.
+   STATUS: LIVE. Google Cloud project "B Luxury Sign-in", OAuth client "B Luxury website",
+   app published ("In production"). Authorised redirect URIs:
+     https://bluxury-ecommerce-website.hasya7893828468.workers.dev/auth/google/callback
+     https://bluxury-apps.hasya7893828468.workers.dev/auth/google/callback
+   Secrets: GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET. The server only turns Google on when the
+   client id really looks like "....apps.googleusercontent.com" (so a secret pasted into the
+   wrong box is never put into a public link). Note: after adding a new redirect address, Google
+   can take from a few minutes to a few hours to accept it ("Error 400: invalid request" until then).
+   LinkedIn: same flow; needs LINKEDIN_CLIENT_ID / LINKEDIN_CLIENT_SECRET and both callback
+   addresses (/auth/linkedin/callback) added in LinkedIn. Not configured yet, so it is hidden.
+
+C) Fingerprint / Face ID (passkeys, WebAuthn)
+   * Sign up with it: POST /auth/passkey/signup/options then /verify. The phone asks for the
+     finger or face; the server stores only a PUBLIC key (table user_passkeys). A new buyer
+     account is created with a placeholder email (...@users.invalid) and no password.
+   * Sign in with it: POST /auth/passkey/login/options then /verify. The phone signs a one-time
+     challenge (5 minutes, stored in KV) with the private key that never leaves the phone.
+   * Turn it on later: after a WhatsApp / Google sign-in a small bar offers "Sign in faster next
+     time with your fingerprint or Face ID - Turn on / Not now". Also Account -> "Turn on <lock>
+     on this device". Each passkey can be removed in Account -> Sign-in and security.
+   * Passkeys belong to one web address (a WebAuthn rule): one passkey works for all vendor apps
+     (they share bluxury-apps...), and the main B Luxury app needs its own (one tap to add).
+   * Changing phones: passkeys saved in Google Password Manager / iCloud Keychain come with the
+     person to the new phone. If not, they sign in with WhatsApp, Google or password and turn the
+     new phone's lock on again.
+   * Backup reminder: an account that ONLY has a passkey (no password, no WhatsApp, no Google) sees
+     a banner on Account: "Add a backup way in" with Add WhatsApp / Add Google buttons, so losing
+     the phone never means losing the account.
+
+D) Email / username + password (the original way)
+   Still available on every sign-in and sign-up page. PBKDF2-SHA256 100,000 iterations, rate
+   limited (8 failures per 15 minutes). Accounts made without a password can set one in Account
+   -> "Set a password (optional)".
+
+H4. ONE ACCOUNT, MANY WAYS IN (LINKING)
+---------------------------------------
+* Table auth_identities: one row per way in (provider = whatsapp / google / linkedin, provider_id).
+  Many rows can point to the same user. Passkeys are in user_passkeys.
+* Account -> Sign-in and security lists every way in and lets the person add WhatsApp or Google to
+  the account they are signed in to ("link mode"). Linking is refused if that WhatsApp number or
+  Google account already belongs to a DIFFERENT B Luxury account.
+* Google with a verified email that matches an older password account links to it. For safety
+  the old password is switched off (because nobody ever proved that older email), other devices
+  are signed out, and the person is told they can set a new password in Account.
+* Admin accounts cannot be opened with Google / WhatsApp; admins keep password sign-in.
+* An unverified email or phone NEVER opens an account. A session is only created after WhatsApp,
+  Google, LinkedIn, a passkey or the password has been verified.
+
+H5. GUEST CHECKOUT (BUY WITHOUT AN ACCOUNT)
+------------------------------------------
+* /checkout works without signing in. The guest types name, phone and address; the order is
+  saved with a random guest token (cookie bl_guest_orders, kept in this browser) and the phone.
+* The guest can open "My orders", confirm receipt and ask for a refund from the same browser.
+* Nobody else can see a guest's order: each order is tied to the browser's token.
+* Later, when the person signs in with WhatsApp using the SAME phone number, every guest order
+  placed with that phone moves into their account automatically.
+* The checkout page says "Checking out as a guest. No account needed." with a Sign in link for
+  people who want their saved addresses. An account is never required.
+
+H6. HOW LONG PEOPLE STAY SIGNED IN
+---------------------------------
+* A session lasts 90 days and is renewed (at most once a day) every time the person uses the
+  site or app - regular shoppers practically never sign in again.
+* Stored in KV as sess:<random token>; the browser only holds the random token in an HttpOnly,
+  Secure, SameSite=Lax cookie.
+* Suspending an account, a password reset by an admin, or linking that switches the old password
+  off, writes revoke:<user id>; every older session of that user stops working at once.
+
+H7. ONE ACCOUNT FOR ALL APPS, BUT A SEPARATE SIGN-IN PER VENDOR APP
+------------------------------------------------------------------
+Why: vendor apps are different shops. A shopper who signs out of a shop they do not like must
+stay signed in to the shops they do like.
+
+How it works on a phone:
+  * Main B Luxury app (main address): cookie "bl_session".
+  * Each vendor app (vendor-app address, one folder per store): its own cookie
+    "bl_s_<store-slug>", e.g. bl_s_atelier-bags, bl_s_skyline-watches.
+  * The server decides which store a request belongs to (src/lib/session.ts, appStore()):
+      1. an explicit choice (after Google returns, the store saved when the sign-in started),
+      2. the x-bl-store header added by the /<slug>/x/... page proxy,
+      3. the first part of the path (/<slug>/...),
+      4. the page that made the request (the Referer, same address only).
+    Only real store slugs (checked against the vendors table, cached for one minute) count.
+
+Example on one phone:
+  Action                                Atelier Bags app   Skyline Watches app   Main B Luxury app
+  ------------------------------------  -----------------  --------------------  -----------------
+  Signs in to Atelier Bags with Google  signed in          not yet               not affected
+  Opens Skyline Watches                 signed in          sign-in page shows    not affected
+                                                           "Continue as Ravi" 
+  Taps "Continue as Ravi"               signed in          signed in             not affected
+  Signs out of Skyline Watches          STILL signed in    signed out            not affected
+
+"Continue as <name>" (POST /auth/continue): shown only on a vendor app's sign-in page, only when
+this browser already holds a valid sign-in for another store's app (or the old shared one). It
+re-checks that the account is active, not an admin and not revoked, then creates a NEW, separate
+sign-in for this store. It never shows anyone else's account: it only uses sign-ins this phone
+already has.
+
+Note for the first day after this change (December 2026): people who were signed in to a vendor
+app see the sign-in page once; "Continue as ..." brings them back with one tap.
+
+H8. WHAT IS SHARED AND WHAT EACH APP SHOWS
+-----------------------------------------
+Everything is stored in the ONE account (not in the app), so signing out only hides it and
+signing in again brings all of it back.
+
+  Data                     Vendor app shows                       Main B Luxury app shows
+  -----------------------  -------------------------------------  --------------------------
+  Cart                     only this store's items, plus a line   every store's items
+                           "You also have N items from other
+                           suppliers - View full cart"
+  Orders                   only orders from this store            all orders
+  Wishlist                 only this store's products             everything
+  Messages                 opens straight into the chat with      all chats
+                           this store
+  Addresses, name, phone   the same everywhere                    the same everywhere
+  Notifications            this store's name and icon             B Luxury
+
+Each vendor sees only their own orders and chats with a customer, never what that customer
+bought from other stores.
+
+H9. LINKS AND CROSS-ADDRESS HAND-OFF
+-----------------------------------
+* The vendor-app address (apps-worker) sends marketplace paths (/, /account, /login, /cart ...) on
+  to the main address unless the request came from a store page. That is why every sign-in that
+  starts in a vendor app returns to a path INSIDE that store (/<slug>/ or /<slug>/x/account).
+* /auth/handoff: if a sign-in ever finishes on one address but must continue on the other, the
+  server makes a 60-second, single-use token (KV handoff:<token>) that only works in the same
+  browser (bl_oa cookie). Since December 2026 Google returns directly to the vendor-app address,
+  so this is rarely needed.
+
+H10. SECURITY CHECKLIST FOR SIGN-IN
+----------------------------------
+  * No secret ever goes into the code, a link or a page. Secrets live in Cloudflare Worker
+    secrets (and .dev.vars locally, git-ignored). /health only reports "ok / missing" per method.
+  * WhatsApp webhook: Meta signature checked on every message; the handshake needs the verify
+    token. The webhook is the only POST that is allowed from another site.
+  * Google / LinkedIn: state + PKCE + browser binding; ID token issuer, audience and expiry checked;
+    only our two addresses are ever used as return addresses.
+  * Passkeys: @simplewebauthn/server v14; the server only keeps public keys; user verification
+    required for passkey-only accounts.
+  * Rate limits: WhatsApp 12 / 10 min / network; passkey sign-in 30 / 10 min; new passkey accounts
+    8 / hour / network; password 8 failures / 15 min; sign-ups 10 / hour.
+  * CSRF: origin check on every POST, plus a per-session token on forms and fetches. "Add Google"
+    from Account needs the session token in the link.
+  * Sessions: random 32-byte tokens, HttpOnly cookies, 90-day rolling expiry, revoke stamps.
+
+H11. KEYS AND WHERE TO PUT THEM (never paste them into chat, code or a document)
+-------------------------------------------------------------------------------
+  Secret name               Where it comes from                         Status
+  ------------------------  ------------------------------------------  ----------------
+  GOOGLE_CLIENT_ID          Google Cloud -> Google Auth Platform ->     set (live)
+                            Clients -> "B Luxury website"
+  GOOGLE_CLIENT_SECRET      same client (shown once when created)       set (live)
+  WHATSAPP_LOGIN_NUMBER     the WhatsApp Business number (digits only)  not yet
+  WHATSAPP_APP_SECRET       Meta app -> App settings -> Basic           not yet
+  WHATSAPP_VERIFY_TOKEN     any long random text you choose; type the   not yet
+                            same text in Meta's webhook settings
+  LINKEDIN_CLIENT_ID/SECRET LinkedIn developer app (optional)           not used
+  VAPID keys                node scripts/vapid-keys.mjs --remote        set (Web Push)
+
+  How to set one (PowerShell, in the project folder):
+      node --use-system-ca node_modules/wrangler/bin/wrangler.js secret put GOOGLE_CLIENT_ID
+  then paste the value when asked. ("--use-system-ca" is needed on this computer because an
+  antivirus / proxy replaces web certificates; without it Wrangler fails with a certificate error.)
+  .dev.vars.example lists every secret with an explanation.
+
+H12. THE PAGES AND ADDRESSES ADDED
+---------------------------------
+  POST /auth/whatsapp/start            make a WhatsApp code (sign-in or "add WhatsApp")
+  GET  /auth/whatsapp/poll             has the code been sent yet?
+  GET  /api/webhooks/whatsapp-auth     Meta webhook handshake
+  POST /api/webhooks/whatsapp-auth     Meta delivers incoming WhatsApp messages
+  GET  /auth/google, /auth/linkedin    start the provider sign-in (also ?link=1 to add it)
+  GET  /auth/google/callback           provider returns here (both addresses)
+  GET  /auth/linkedin/callback
+  GET  /auth/handoff                   finish a sign-in on the other address (60 s token)
+  POST /auth/continue                  "Continue as <name>" in a vendor app
+  POST /auth/passkey/register/options  turn fingerprint / Face ID on for a signed-in account
+  POST /auth/passkey/register/verify
+  POST /auth/passkey/login/options     sign in with fingerprint / Face ID
+  POST /auth/passkey/login/verify
+  POST /auth/passkey/signup/options    create an account with fingerprint / Face ID only
+  POST /auth/passkey/signup/verify
+  POST /auth/passkey/:id/delete        remove a passkey (Account)
+  GET  /privacy, /terms                Privacy Policy and Terms (linked in footers and sign-in)
+  /checkout, /orders, /orders/:id, confirm, refund now also work for guests.
+
+H13. DATABASE CHANGES
+--------------------
+  0005_unified_auth.sql
+    users.verified_phone           phone proven by WhatsApp (unique when set)
+    auth_identities                user_id, provider, provider_id (unique per provider), email,
+                                   created / last used
+    user_passkeys                  credential id, public key, counter, transports, synced or not,
+                                   the address it belongs to (rp_id), name, last used
+    wa_logins                      code, browser nonce, return path, status, user, note, network,
+                                   expiry
+    orders.guest_token, guest_phone  guest checkout ownership and later linking
+  0006_link_signin.sql
+    wa_logins.link_user            "Add WhatsApp" to the signed-in account instead of signing in
+  Both are applied locally and on the live database.
+
+H14. TESTS FOR SIGN-IN
+---------------------
+  BASE_URL=http://localhost:8788 node test/auth.test.mjs     14 checks: in-app detection, guest
+       checkout and order privacy, sign-in / sign-up buttons per device, WhatsApp webhook
+       handshake, signed vs unsigned WhatsApp messages, single-use codes, guest orders linked,
+       adding WhatsApp to an account, refusing a number owned by someone else, "Add Google"
+       needs the CSRF token, hand-off single use and browser bound, passkey endpoints.
+  node test/perstore.test.mjs <storeA> <storeB>               9 checks: sign-up in one store
+       signs in only that store; "Continue as" in another store; signing out of one store
+       leaves the other signed in.
+  Both pass, and the per-store rules and Google sign-in were also checked on the live site.
+
+H15. WHAT IS STILL OPEN
+----------------------
+  * WhatsApp sign-in: needs a WhatsApp Business number and the three secrets (H11), the webhook
+    registered in Meta, and the Meta app published. Options discussed: a separate Meta app just
+    for sign-in (recommended), or sharing the existing "Bluxury Connect" app's webhook.
+  * Google Cloud showed a banner "A potential violation of our Acceptable Use Policy has been
+    detected for a project that you own" - open "Read more" in Google Cloud to see which project.
+  * Recommended: create a new Google client secret and delete the old one (it was once pasted in
+    the wrong place).
+  * LinkedIn: optional; add keys and both callback addresses if wanted.
+
 
 ---- end of document ----
