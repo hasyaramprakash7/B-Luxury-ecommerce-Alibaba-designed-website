@@ -39,7 +39,9 @@ async function limited(env: Env, key: string, max: number, windowSec: number): P
 /** Which sign-in methods are switched on (used by the login page). */
 export function providers(env: Env) {
   return {
-    google: !!(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET),
+    // the client ID goes into a public link, so refuse anything that is not a real Google client ID
+    // (for example the secret pasted into the wrong slot)
+    google: !!(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET && /^[\w-]+\.apps\.googleusercontent\.com$/.test(env.GOOGLE_CLIENT_ID.trim())),
     linkedin: !!(env.LINKEDIN_CLIENT_ID && env.LINKEDIN_CLIENT_SECRET),
     whatsapp: !!(env.WHATSAPP_LOGIN_NUMBER && env.WHATSAPP_APP_SECRET),
   };
