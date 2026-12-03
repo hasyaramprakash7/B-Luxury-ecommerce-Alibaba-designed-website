@@ -109,9 +109,21 @@ const CAT_ICON: Record<string, string> = {
 export function icon(name: string, cls = ''): SafeHtml {
   return raw(`<svg class="ico ${cls}" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${ICONS[name] || ''}</svg>`);
 }
-/** Category line icon by category slug. Unknown slugs get a generic tag icon. */
-export function categoryIcon(slug?: string | null, cls = ''): SafeHtml {
-  return icon(CAT_ICON[slug || ''] || 'tag', cls);
+// words in a sub-category slug -> the closest category icon (so sub-categories never fall back to a bare tag)
+const CAT_WORDS: [RegExp, string][] = [
+  [/watch|jewel|ring|necklace/, 'c-jewelry'], [/phone|audio|headphone|camera|drone|charger|electronic|wearable|batter|printer/, 'c-electronics'],
+  [/cloth|wear|apparel|footwear|shoe|fashion/, 'c-apparel'], [/bag|luggage|backpack|wallet|leather|handbag/, 'c-bags'],
+  [/makeup|skin|hair|fragrance|beauty|cosmetic/, 'c-beauty'], [/fitness|sport|cycling|camping|hiking|outdoor/, 'c-sports'],
+  [/toy|plush|block|rc-|game/, 'c-toys'], [/box|packag|label|sticker|gift/, 'c-packaging'], [/car|motor|vehicle|auto/, 'c-vehicle'],
+  [/tool|fastener|hardware/, 'c-tools'], [/light|led|lamp/, 'c-lights'], [/solar|energy|power/, 'c-energy'],
+  [/medical|health|wellness|pharma/, 'c-health'], [/office|station|school/, 'c-office'], [/pet/, 'c-pets'],
+  [/food|snack|tea|coffee|beverage/, 'c-food'], [/construction|building|door|window/, 'c-construction'],
+  [/security|cctv|safety/, 'c-security'], [/kitchen|furniture|decor|garden|home/, 'c-home'], [/machine|cnc|pump|industrial/, 'c-machinery'],
+];
+/** Category line icon by category slug; sub-categories use their parent's icon, or one matched from the slug's words. */
+export function categoryIcon(slug?: string | null, cls = '', parentSlug?: string | null): SafeHtml {
+  const s = slug || '';
+  return icon(CAT_ICON[s] || CAT_ICON[parentSlug || ''] || CAT_WORDS.find(([re]) => re.test(s))?.[1] || 'tag', cls);
 }
 export const ICON_NAMES = Object.keys(ICONS);
 

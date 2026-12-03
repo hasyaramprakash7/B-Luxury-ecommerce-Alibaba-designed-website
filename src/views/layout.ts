@@ -45,7 +45,9 @@ export function vendorPalette(brand: string): string {
     + `.store-search button,.btn-gold,.btn-gold:hover,.sb-init{color:#fff}.btn-gold{box-shadow:0 2px 10px ${m(35, 'transparent')}}::selection{color:#fff}`
     // these stay B Luxury gold in every store: discount tags, rating stars, cart count bubbles, Install button
     + `.pcard-tag,.stars,.count,.get-app{--gold:#b78d44;--gold-bright:#f1c56c;--gold-deep:#976f2e;--gold-grad:linear-gradient(135deg,#f1c56c,#b78d44 55%,#976f2e)}`
-    + `.get-app.btn-gold,.get-app.btn-gold:hover{color:#2a1d05;box-shadow:0 2px 10px rgba(183,141,68,.35)}</style>`;
+    + `.get-app.btn-gold,.get-app.btn-gold:hover{color:#2a1d05;box-shadow:0 2px 10px rgba(183,141,68,.35)}`
+    // category icons in gold; footer in a deep shade of the vendor colour instead of B Luxury green
+    + `.cat-ic .ci{color:#b78d44}.footer{background:linear-gradient(180deg,${m(62, '#000')},${m(48, '#000')} 70%);color:#e6e2ee;border-top-color:#b78d44}</style>`;
 }
 
 export function storeBar(o: LayoutOpts): string {

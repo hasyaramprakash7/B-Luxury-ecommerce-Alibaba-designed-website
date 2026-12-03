@@ -85,8 +85,8 @@ export function shell(c: Ctx, o: { tab: Tab; title: string; description?: string
 function sidebar(c: Ctx, active = ''): SafeHtml {
   const b = '/' + c.v.slug;
   return html`<aside class="st-side" aria-label="Product categories"><h2>Product categories</h2>
-    <ul><li><a href="${b}/products" class="${active ? '' : 'on'}">All products <em>${c.productCount}</em></a></li>
-    ${c.cats.map((k) => html`<li><a href="${b}/products/${k.slug}" class="${k.slug === active ? 'on' : ''}">${k.name} <em>${k.n}</em></a></li>`)}</ul>
+    <ul><li><a href="${b}/products" class="${active ? '' : 'on'}"><span class="st-cat">${icon('grid')}All products</span> <em>${c.productCount}</em></a></li>
+    ${c.cats.map((k) => html`<li><a href="${b}/products/${k.slug}" class="${k.slug === active ? 'on' : ''}"><span class="st-cat">${categoryIcon(k.slug)}${k.name}</span> <em>${k.n}</em></a></li>`)}</ul>
     <a class="btn btn-primary btn-block" href="${b}/contact">Contact supplier</a></aside>`;
 }
 

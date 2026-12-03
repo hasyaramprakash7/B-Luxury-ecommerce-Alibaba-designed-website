@@ -64,6 +64,9 @@
 .st-side li a:hover { background: var(--k-tint); }
 .st-side li a.on { background: var(--k-tint2); color: var(--brand); font-weight: 700; }
 .st-side em { font-style: normal; color: var(--muted); }
+.st-side li a .st-cat { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+.st-side li a .ico { width: 18px; height: 18px; flex: none; color: var(--lux-gold, #b78d44); }
+.st-badge .ico, .st-ver .ico { color: var(--lux-gold, #b78d44); }
 .st-content { min-width: 0; }
 .st-content > section { margin-bottom: 28px; }
 .st-sec-h { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 14px; }
