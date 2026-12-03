@@ -151,7 +151,7 @@ await step('login page shows WhatsApp, hides unconfigured Google', async () => {
   assert(/data-passkey-login[^>]*data-kind="fingerprint"/.test(p.text) && /data-passkey-login[^>]*data-kind="face"/.test(p.text), 'no Fingerprint / Face ID buttons');
   const su = await req(new Jar(), '/signup');
   assert(/data-wa-start/.test(su.text) && /data-auth-soon="Google"/.test(su.text) && /data-passkey-signup[^>]*data-kind="fingerprint"/.test(su.text) && /data-passkey-signup[^>]*data-kind="face"/.test(su.text), 'sign-up page is missing one of the four ways');
-  assert(/Sign in with password \(Staff \/ Existing\)/.test(p.text), 'no password section');
+  assert(/name="username"/.test(p.text) && /name="password"/.test(p.text) && !/<details class="auth-pw"/.test(p.text), 'password form not shown open');
 });
 await step('webhook verification handshake', async () => {
   const ok = await req(new Jar(), `/api/webhooks/whatsapp-auth?hub.mode=subscribe&hub.verify_token=${encodeURIComponent(vars.WHATSAPP_VERIFY_TOKEN)}&hub.challenge=12345`);

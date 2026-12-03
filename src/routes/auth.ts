@@ -123,7 +123,6 @@ function methods(c: any, next: string | null | undefined, mode: 'login' | 'signu
 /** Sign-in page: passkey, WhatsApp, Google, LinkedIn, then password (staff / existing accounts). */
 function renderLogin(c: any, o: { errors?: string[]; username?: string; next?: string | null; msg?: string } = {}): string {
   const nq = o.next ? '?next=' + encodeURIComponent(o.next) : '';
-  const pwOpen = !!o.username;
   const body = authShell(html`
     <a class="auth-brand" href="/"><img src="/img/logo-bluxury.png" alt="" width="44" height="44"><span><b>B</b> Luxury</span></a>
     <h1>Welcome</h1>
@@ -131,8 +130,7 @@ function renderLogin(c: any, o: { errors?: string[]; username?: string; next?: s
     ${o.msg ? html`<div class="alert" role="status">${o.msg}</div>` : ''}
     ${errorBox(o.errors || [])}
     ${methods(c, o.next, 'login')}
-    <details class="auth-pw" ${pwOpen ? raw('open') : ''}>
-      <summary>Sign in with password (Staff / Existing)</summary>
+    <div class="auth-pw"><p class="auth-or"><span>or sign in with your email / username and password</span></p>
       <form method="post" action="/login" novalidate>
         <input type="hidden" name="_csrf" value="${c.get('csrf')}">
         ${o.next ? html`<input type="hidden" name="next" value="${o.next}">` : ''}
@@ -140,7 +138,7 @@ function renderLogin(c: any, o: { errors?: string[]; username?: string; next?: s
         ${field('Password', 'password', { type: 'password', required: true, autocomplete: 'current-password', max: 200 })}
         <button class="btn btn-primary btn-lg btn-block auth-btn" type="submit">Sign in</button>
       </form>
-    </details>
+    </div>
     <p class="auth-alt">New to B Luxury? <a href="/signup${nq}">Create an account</a>. Selling? <a href="/signup?as=seller">Open a store</a>. Staff? <a href="/admin/register">Request admin access</a>.</p>
   `);
   return layout({ title: 'Sign in', body, user: c.get('user'), csrf: c.get('csrf'), chrome: 'bare' });
@@ -152,14 +150,13 @@ function renderSignup(c: any, f: SignupForm, errors: string[] = [], status = 200
   const seller = f.as === 'seller';
   // buyers: one-tap buttons first, the email + password form folded underneath (open when nothing else is set up)
   const oneTap = !seller;
-  const pwOpen = errors.length > 0;
   const body = html`${authShell(html`
     <a class="auth-brand" href="/"><img src="/img/logo-bluxury.png" alt="" width="44" height="44"><span><b>B</b> Luxury</span></a>
     <h1>${seller ? 'Open your store' : 'Create your account'}</h1>
     <p class="auth-sub">${seller ? 'Create your business account. Our team reviews every new business before its public storefront goes live; you can set up your profile and products while you wait.' : 'Source products, request quotes and chat with suppliers.'}</p>
     ${errorBox(errors)}
     ${oneTap ? html`${methods(c, f.next, 'signup')}
-    <details class="auth-pw" ${pwOpen ? raw('open') : ''}><summary>Sign up with email and password</summary>` : ''}
+    <div class="auth-pw"><p class="auth-or"><span>or sign up with username, email and password</span></p>` : ''}
     <form method="post" action="/signup" novalidate id="signup-form">
       <input type="hidden" name="_csrf" value="${c.get('csrf')}">
       <input type="hidden" name="as" value="${f.as}">
@@ -180,7 +177,7 @@ function renderSignup(c: any, f: SignupForm, errors: string[] = [], status = 200
         </select>
       </div>
       <button class="btn btn-primary btn-lg btn-block auth-btn" type="submit">${seller ? 'Create my store' : 'Create account'}</button>
-    </form>${oneTap ? raw('</details>') : ''}
+    </form>${oneTap ? raw('</div>') : ''}
     <p class="auth-alt">Already have an account? <a href="/login">Sign in</a>.
       ${seller ? html`Just buying? <a href="/signup">Create a buyer account</a>.` : html`Want to sell? <a href="/signup?as=seller">Open a store</a>.`}</p>
   `)}

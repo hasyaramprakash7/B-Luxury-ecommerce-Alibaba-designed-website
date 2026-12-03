@@ -170,9 +170,10 @@ textarea.input{min-height:96px;resize:vertical}
 .auth-wa-code{font:700 26px/1.2 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.08em;color:var(--gold-deep,#976f2e);margin:0}
 .auth-bio{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
 .auth-bio .auth-m{width:100%;min-width:0;padding-left:8px;padding-right:8px;white-space:normal;line-height:1.2;text-align:center}
+.auth-or{display:flex;align-items:center;gap:10px;margin:4px 0 12px;font-size:13px;color:var(--muted);text-align:center}.auth-or::before,.auth-or::after{content:"";flex:1;border-top:1px solid var(--line)}
 .auth-pk-note{display:flex;gap:8px;align-items:flex-start;margin:4px 0 0;color:var(--muted)}.auth-pk-note svg{flex:none;color:var(--gold)}
 .auth-err{color:var(--danger,#c0392b);margin:0}
-.auth-pw{margin-top:14px;border-top:1px solid var(--line);padding-top:12px}
+.auth-pw{margin-top:12px}
 .auth-pw summary{cursor:pointer;font-size:13.5px;color:var(--muted);font-weight:600;list-style-position:inside}
 .auth-pw[open] summary{margin-bottom:10px}
 .pk-offer{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:90;display:flex;align-items:center;gap:10px;flex-wrap:wrap;max-width:calc(100% - 32px);background:var(--bg);border:1px solid var(--gold);border-radius:var(--r-lg);padding:12px 14px;box-shadow:var(--shadow-lg);font-size:14px}
